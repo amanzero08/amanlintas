@@ -6,11 +6,11 @@ import {
   Sun,
   Moon,
   Monitor,
-  MapPin,
   LogOut,
   Fingerprint,
   Trash2,
   Loader2,
+  ChevronDown,
 } from 'lucide-react';
 import {
   deletePasskey,
@@ -20,7 +20,6 @@ import {
   type PasskeyItem,
 } from '../lib/passkeyApi';
 import type { AiQuotaInfo, AppSettings, Idea, ThemePreference } from '../types/idea';
-import { BrandMark, BrandWordmark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AVATAR_TONE_OPTIONS, UserAvatar } from './UserAvatar';
 
@@ -51,6 +50,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [confirmSeedRestore, setConfirmSeedRestore] = useState(false);
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
+  const [isPasskeyOpen, setIsPasskeyOpen] = useState(false);
   const [isPasskeyBusy, setIsPasskeyBusy] = useState(false);
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null);
   const passkeySupported = isPasskeySupported();
@@ -73,9 +73,10 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
       await registerPasskey(label);
       const updated = await listPasskeys();
       setPasskeys(updated);
-      setPasskeyNotice('Sidik jari / Passkey berhasil didaftarkan untuk perangkat ini.');
+      setIsPasskeyOpen(true);
+      setPasskeyNotice('Perangkat berhasil didaftarkan.');
     } catch (err: unknown) {
-      setPasskeyNotice(err instanceof Error ? err.message : 'Gagal mendaftarkan sidik jari.');
+      setPasskeyNotice(err instanceof Error ? err.message : 'Gagal mendaftarkan perangkat.');
     } finally {
       setIsPasskeyBusy(false);
     }
@@ -137,16 +138,17 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   };
 
   const themeOptions: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
-    { value: 'light', label: 'Terang', icon: <Sun className="w-4 h-4" /> },
-    { value: 'dark', label: 'Gelap', icon: <Moon className="w-4 h-4" /> },
-    { value: 'system', label: 'Sistem', icon: <Monitor className="w-4 h-4" /> },
+    { value: 'light', label: 'Terang', icon: <Sun className="w-3.5 h-3.5" /> },
+    { value: 'dark', label: 'Gelap', icon: <Moon className="w-3.5 h-3.5" /> },
+    { value: 'system', label: 'Sistem', icon: <Monitor className="w-3.5 h-3.5" /> },
   ];
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      {/* Account & AI Quota */}
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-4 max-w-2xl">
+      {/* Card 1: Account & Passkey */}
+      <section className="rounded-card bg-surface border border-line divide-y divide-line overflow-hidden">
+        {/* Profile Row */}
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <UserAvatar
               email={userEmail}
@@ -154,33 +156,32 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
               tone={settings.avatarTone ?? 'indigo'}
               size="md"
             />
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-base font-bold text-ink">Akun</h2>
-                {aiQuota && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-semibold bg-tint text-accent-text border border-line">
-                    {aiQuota.plan === 'pro' ? 'Paket Pro' : 'Paket Gratis'}
-                  </span>
-                )}
-              </div>
-              <p className="text-[13px] leading-[18px] text-ink-muted truncate">
-                {userEmail ?? 'Terhubung dengan Supabase Auth'}
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-semibold text-ink truncate">
+                {userEmail ?? 'Akun Amanlintas'}
               </p>
+              {aiQuota && (
+                <p className="text-xs text-ink-muted font-mono">
+                  {aiQuota.plan === 'pro' ? 'Pro' : 'Gratis'} · {aiQuota.used}/{aiQuota.limit} ringkasan AI
+                </p>
+              )}
             </div>
           </div>
+
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-pill border border-line-strong text-sm font-medium text-ink hover:bg-subtle transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-pill border border-line-strong text-xs font-medium text-ink hover:bg-subtle transition-colors shrink-0 cursor-pointer"
           >
-            <LogOut className="w-4 h-4 shrink-0" />
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span>Keluar</span>
           </button>
         </div>
 
+        {/* Avatar Tone Row */}
         {!avatarUrl && (
-          <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[13px] leading-[18px] text-ink-soft">Warna avatar inisial</span>
+          <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+            <span className="text-sm text-ink-soft">Warna avatar</span>
             <div className="flex items-center gap-2" role="radiogroup" aria-label="Pilih warna avatar">
               {AVATAR_TONE_OPTIONS.map((opt) => {
                 const selected = (settings.avatarTone ?? 'indigo') === opt.id;
@@ -193,7 +194,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
                     aria-label={opt.label}
                     title={opt.label}
                     onClick={() => onUpdateSettings({ ...settings, avatarTone: opt.id })}
-                    className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${opt.className} ${
+                    className={`w-6 h-6 rounded-full border transition-transform cursor-pointer ${opt.className} ${
                       selected
                         ? 'ring-2 ring-brand ring-offset-2 ring-offset-surface scale-110'
                         : 'opacity-80 hover:opacity-100'
@@ -205,69 +206,76 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
           </div>
         )}
 
-        {aiQuota && (
-          <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-[13px] leading-[18px]">
-            <span className="text-ink-soft">Pemakaian ringkasan AI bulan ini</span>
-            <span className="font-mono font-medium text-ink">
-              {aiQuota.used} / {aiQuota.limit}
-            </span>
-          </div>
-        )}
-
+        {/* Passkey Collapsible Row */}
         {passkeySupported && (
-          <div className="pt-3 border-t border-line space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <h3 className="text-sm font-medium text-ink flex items-center gap-2">
-                  <Fingerprint className="w-4 h-4 text-brand-text shrink-0" />
-                  <span>Login Sidik Jari / Passkey</span>
-                </h3>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  Masuk lebih cepat di HP atau laptop tanpa mengetik kata sandi.
-                </p>
-              </div>
+          <div className="px-4 sm:px-5 py-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setIsPasskeyOpen((v) => !v)}
+                className="flex items-center gap-2 text-left min-w-0 cursor-pointer"
+                aria-expanded={isPasskeyOpen}
+              >
+                <Fingerprint className="w-4 h-4 text-brand-text shrink-0" />
+                <span className="text-sm text-ink truncate">
+                  Sidik jari / Passkey
+                </span>
+                <span className="text-xs text-ink-muted font-mono shrink-0">
+                  ({passkeys.length})
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-ink-muted transition-transform shrink-0 ${
+                    isPasskeyOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
               <button
                 type="button"
                 disabled={isPasskeyBusy}
                 onClick={() => void handleRegisterPasskey()}
-                className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-pill bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold disabled:opacity-45 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-pill bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold disabled:opacity-45 shrink-0 cursor-pointer"
               >
-                {isPasskeyBusy ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Fingerprint className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span>Daftarkan Perangkat</span>
+                {isPasskeyBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Tambah</span>
               </button>
             </div>
 
-            {passkeys.length > 0 && (
-              <ul className="space-y-2">
-                {passkeys.map((pk) => (
-                  <li
-                    key={pk.id}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-canvas/70 border border-line px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium text-ink truncate">
-                        {pk.device_label || 'Perangkat terdaftar'}
-                      </p>
-                      <p className="text-[11px] text-ink-muted font-mono">
-                        Ditambahkan {new Date(pk.created_at).toLocaleDateString('id-ID')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isPasskeyBusy}
-                      onClick={() => void handleDeletePasskey(pk.id)}
-                      aria-label="Hapus passkey"
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-danger hover:bg-danger-bg cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            {isPasskeyOpen && (
+              <div className="space-y-2 pt-1">
+                {passkeys.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    Belum ada perangkat terdaftar. Ketuk Tambah untuk masuk lebih cepat dengan sidik jari atau Face ID.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {passkeys.map((pk) => (
+                      <li
+                        key={pk.id}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-canvas/70 border border-line px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-ink truncate">
+                            {pk.device_label || 'Perangkat terdaftar'}
+                          </p>
+                          <p className="text-[11px] text-ink-muted font-mono">
+                            {new Date(pk.created_at).toLocaleDateString('id-ID')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isPasskeyBusy}
+                          onClick={() => void handleDeletePasskey(pk.id)}
+                          aria-label="Hapus passkey"
+                          className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-danger hover:bg-danger-bg cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
 
             {passkeyNotice && (
@@ -277,54 +285,46 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
         )}
       </section>
 
-      {/* Appearance */}
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-3">
-        <h2 className="font-display text-base font-bold text-ink">
-          Tampilan
-        </h2>
-        <p className="text-sm text-ink-soft">
-          Pilih mode gelap agar nyaman mencatat ide di malam hari.
-        </p>
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-subtle">
-          {themeOptions.map((opt) => {
-            const active = settings.theme === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onUpdateSettings({ ...settings, theme: opt.value })}
-                className={`flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-surface text-ink shadow-xs'
-                    : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                {opt.icon}
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
+      {/* Card 2: Preferences (Theme + Location) */}
+      <section className="rounded-card bg-surface border border-line divide-y divide-line overflow-hidden">
+        <div className="p-4 sm:p-5 space-y-2.5">
+          <h2 className="font-display text-xs font-bold tracking-wider uppercase text-ink-muted">
+            Preferensi
+          </h2>
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-subtle">
+            {themeOptions.map((opt) => {
+              const active = settings.theme === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onUpdateSettings({ ...settings, theme: opt.value })}
+                  className={`flex items-center justify-center gap-1.5 min-h-[38px] px-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-surface text-ink shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {opt.icon}
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </section>
 
-      {/* Location Privacy */}
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-brand-text" />
-              <span>Catat lokasi otomatis</span>
-            </h2>
-            <p className="text-sm text-ink-soft leading-relaxed">
-              Amanlintas mencatat lokasi saat Anda menyimpan ide, supaya Anda ingat di mana ide itu muncul. Anda bisa mematikannya kapan saja di Pengaturan.
-            </p>
+        <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-ink">Catat lokasi otomatis</p>
+            <p className="text-xs text-ink-muted">Simpan lokasi saat ide dicatat.</p>
           </div>
           <button
             type="button"
             role="switch"
+            aria-label="Catat lokasi otomatis"
             aria-checked={settings.gpsEnabled}
             onClick={() => onUpdateSettings({ ...settings, gpsEnabled: !settings.gpsEnabled })}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors mt-1 ${
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
               settings.gpsEnabled ? 'bg-brand' : 'bg-line-strong'
             }`}
           >
@@ -337,18 +337,15 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
         </div>
 
         {settings.gpsEnabled && (
-          <div className="pt-3 border-t border-line flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <h3 className="text-sm font-medium text-ink">
-                Terjemahkan koordinat ke nama tempat
-              </h3>
-              <p className="text-xs text-ink-muted leading-relaxed">
-                Berjalan di latar belakang setelah ide tersimpan saat koneksi tersedia.
-              </p>
+          <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-ink">Nama tempat otomatis</p>
+              <p className="text-xs text-ink-muted">Ubah koordinat ke nama tempat saat online.</p>
             </div>
             <button
               type="button"
               role="switch"
+              aria-label="Nama tempat otomatis"
               aria-checked={settings.reverseGeocodeEnabled}
               onClick={() =>
                 onUpdateSettings({
@@ -370,34 +367,36 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
         )}
       </section>
 
-      {/* Install & Data Portability */}
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
-        <h2 className="font-display text-base font-bold text-ink">
-          Aplikasi & Cadangan Data
-        </h2>
-        <p className="text-sm text-ink-soft leading-relaxed">
-          Catatan Anda tersimpan di perangkat ini agar tetap dapat diakses saat offline, sekaligus tersinkron ke akun Anda saat terhubung. Ekspor cadangan JSON kapan saja untuk memindahkan data.
-        </p>
+      {/* Card 3: Data & App */}
+      <section className="rounded-card bg-surface border border-line p-4 sm:p-5 space-y-3.5">
+        <div className="space-y-1">
+          <h2 className="font-display text-xs font-bold tracking-wider uppercase text-ink-muted">
+            Data & Aplikasi
+          </h2>
+          <p className="text-xs text-ink-muted leading-relaxed">
+            Tersimpan lokal untuk akses offline dan tersinkron ke akun Anda.
+          </p>
+        </div>
 
         <PWAInstallButton variant="card" />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={handleExport}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-pill bg-subtle text-sm font-medium text-ink hover:bg-line transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-pill bg-subtle text-xs font-medium text-ink hover:bg-line transition-colors cursor-pointer"
           >
-            <Download className="w-4 h-4" />
-            <span>Ekspor JSON ({ideas.length})</span>
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span>Ekspor ({ideas.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-pill border border-line-strong text-sm font-medium text-ink hover:bg-subtle transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-pill border border-line-strong text-xs font-medium text-ink hover:bg-subtle transition-colors cursor-pointer"
           >
-            <Upload className="w-4 h-4" />
-            <span>Impor Cadangan</span>
+            <Upload className="w-3.5 h-3.5 shrink-0" />
+            <span>Impor JSON</span>
           </button>
           <input
             ref={fileInputRef}
@@ -411,13 +410,13 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
         {confirmSeedRestore ? (
           <div className="rounded-xl border border-line-strong bg-subtle/60 p-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-ink-soft">
-              Muat ulang 9 catatan contoh? Catatan contoh lama akan diperbarui.
+              Muat 9 catatan contoh?
             </span>
             <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={() => setConfirmSeedRestore(false)}
-                className="min-h-[36px] px-3 rounded-lg bg-surface border border-line text-xs font-medium text-ink-soft cursor-pointer"
+                className="min-h-[34px] px-3 rounded-pill bg-surface border border-line text-xs font-medium text-ink-soft cursor-pointer"
               >
                 Batal
               </button>
@@ -427,20 +426,22 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
                   setConfirmSeedRestore(false);
                   void onRestoreSeeds();
                 }}
-                className="min-h-[36px] px-3 rounded-lg bg-brand text-brand-fg text-xs font-semibold hover:bg-brand-hover cursor-pointer"
+                className="min-h-[34px] px-3 rounded-pill bg-brand text-brand-fg text-xs font-semibold hover:bg-brand-hover cursor-pointer"
               >
-                Ya, muat contoh
+                Ya, muat
               </button>
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmSeedRestore(true)}
-            className="inline-flex items-center justify-center w-full min-h-[44px] px-4 rounded-pill border border-line-strong text-sm font-medium text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
-          >
-            Muat catatan contoh
-          </button>
+          <div className="pt-0.5 text-center">
+            <button
+              type="button"
+              onClick={() => setConfirmSeedRestore(true)}
+              className="text-xs text-ink-muted hover:text-brand-text hover:underline cursor-pointer py-1"
+            >
+              Muat catatan contoh
+            </button>
+          </div>
         )}
 
         {backupNotice && (
@@ -448,29 +449,13 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
         )}
       </section>
 
-      {/* Brand Narrative & Privacy Pledge */}
-      <section className="rounded-2xl bg-surface border border-line p-5 space-y-3">
-        <div className="flex items-center gap-3">
-          <BrandMark className="w-10 h-10 shrink-0" />
-          <div>
-            <h2 className="text-lg">
-              <BrandWordmark className="text-lg" />
-            </h2>
-            <p className="text-[13px] leading-[18px] text-ink-muted">
-              Setiap ide layak diselamatkan.
-            </p>
-          </div>
-        </div>
-        <p className="text-sm text-ink-soft leading-relaxed">
-          Ide tidak datang saat kita siap. Ia muncul di perjalanan, di antrean, atau tepat sebelum tidur. Amanlintas dibuat sebagai ruang tenang dan aman untuk menangkap percikan itu secepat ia terlintas, lalu menumbuhkannya menjadi pohon gagasan.
-        </p>
-        <div className="pt-2 flex items-start gap-2.5 text-xs text-ink-muted leading-relaxed">
-          <ShieldCheck className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
-          <span>
-            Catatan Anda milik Anda sepenuhnya—tersimpan lokal di perangkat dan disinkronkan secara privat ke akun Anda (dilindungi kontrol akses per pengguna), tanpa iklan, tanpa pelacakan, serta dapat diekspor atau dihapus kapan saja.
-          </span>
-        </div>
-      </section>
+      {/* Subtle Privacy Note */}
+      <div className="px-1 pt-1 flex items-start gap-2.5 text-xs text-ink-muted leading-relaxed">
+        <ShieldCheck className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+        <span>
+          Catatan Anda milik Anda sepenuhnya—privat per akun, tanpa iklan, tanpa pelacakan, dan dapat diekspor atau dihapus kapan saja.
+        </span>
+      </div>
     </div>
   );
 };
