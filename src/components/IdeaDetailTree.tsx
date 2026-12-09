@@ -192,14 +192,14 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5 sm:space-y-5">
       {/* Top Bar & Ancestor Breadcrumbs */}
       <div className="flex flex-wrap items-center gap-2">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 -ml-2 rounded-xl text-sm font-medium text-brand-text hover:bg-subtle transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 -ml-2 rounded-xl text-sm font-medium text-brand-text hover:bg-subtle transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali</span>
@@ -229,7 +229,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
       </div>
 
       {/* Main Focused Idea Card */}
-      <article className="rounded-2xl bg-surface border border-line p-5">
+      <article className="rounded-card bg-surface border border-line p-4 sm:p-5">
         {isEditingContent ? (
           <div className="space-y-3">
             <textarea
@@ -264,79 +264,85 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           </p>
         )}
 
-        {/* Unboxed Metadata */}
-        <div className="mt-4 pt-4 border-t border-line space-y-2.5 text-[13px] leading-[18px] text-ink-muted">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-mono">{formatFullDateTime(selectedIdea.capturedAt)}</span>
+        {/* Compact Unboxed Metadata */}
+        <div className="mt-3 pt-3 border-t border-line space-y-1.5 text-[13px] leading-[18px] text-ink-muted">
+          <div
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
+            title={formatFullDateTime(selectedIdea.capturedAt)}
+          >
+            <span className="font-mono">{formatCapturedTime(selectedIdea.capturedAt)}</span>
             <span aria-hidden="true">·</span>
-            <span>Dicatat lewat {selectedIdea.source === 'voice' ? 'suara' : 'teks'}</span>
+            <span>{selectedIdea.source === 'voice' ? 'Suara' : 'Teks'}</span>
           </div>
 
           {/* Location Display / Manual Label Editor */}
-          <div className="flex flex-wrap items-center gap-2">
-            <MapPin className="w-3.5 h-3.5 shrink-0" />
+          <div>
             {isEditingPlace ? (
-              <div className="flex flex-wrap items-center gap-1.5 flex-1">
-                <input
-                  type="text"
-                  value={draftPlace}
-                  onChange={(e) => setDraftPlace(e.target.value)}
-                  placeholder="Nama tempat (mis. Kafe Sudut, Kereta)"
-                  className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-lg border border-line-strong bg-canvas text-xs text-ink focus:outline-none focus:border-brand"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSavePlace()}
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-brand text-brand-fg cursor-pointer"
-                  aria-label="Simpan nama tempat"
-                >
-                  <Check className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingPlace(false)}
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subtle text-ink-muted cursor-pointer"
-                  aria-label="Batal ubah tempat"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={draftPlace}
+                    onChange={(e) => setDraftPlace(e.target.value)}
+                    placeholder="Nama tempat (mis. Kafe Sudut, Kereta)"
+                    className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-lg border border-line-strong bg-canvas text-xs text-ink focus:outline-none focus:border-brand"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSavePlace()}
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-brand text-brand-fg cursor-pointer"
+                    aria-label="Simpan nama tempat"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPlace(false)}
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subtle text-ink-muted cursor-pointer"
+                    aria-label="Batal ubah tempat"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {selectedIdea.lat !== null && selectedIdea.lng !== null && (
+                  <p className="font-mono text-[11px] text-ink-muted">
+                    Koordinat: {formatCoords(selectedIdea.lat, selectedIdea.lng)}
+                    {selectedIdea.accuracyM ? ` (±${selectedIdea.accuracyM}m)` : ''}
+                  </p>
+                )}
               </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {selectedIdea.placeLabel
                     ? selectedIdea.placeLabel
                     : selectedIdea.lat !== null && selectedIdea.lng !== null
-                      ? 'Koordinat tercatat'
+                      ? formatCoords(selectedIdea.lat, selectedIdea.lng)
                       : 'Tanpa lokasi'}
                 </span>
-                {selectedIdea.lat !== null && selectedIdea.lng !== null && (
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    ({formatCoords(selectedIdea.lat, selectedIdea.lng)}
-                    {selectedIdea.accuracyM ? ` · ±${selectedIdea.accuracyM}m` : ''})
-                  </span>
-                )}
+                <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   onClick={() => setIsEditingPlace(true)}
-                  className="text-brand-text hover:underline font-medium cursor-pointer py-1 px-1"
+                  className="text-brand-text hover:underline font-medium cursor-pointer py-0.5"
                 >
-                  {selectedIdea.placeLabel ? 'Ubah tempat' : 'Beri nama tempat'}
+                  {selectedIdea.placeLabel ? 'Ubah' : 'Beri nama'}
                 </button>
               </div>
             )}
           </div>
 
           {/* Actions Row */}
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-1.5 flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setIsEditingContent((v) => !v)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 -ml-2 rounded-xl text-xs font-medium text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 -ml-2 rounded-xl text-xs font-medium text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Sunting teks</span>
+                <span>Sunting</span>
               </button>
 
               {!selectedIdea.aiSummary && (
@@ -344,14 +350,20 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                   type="button"
                   disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
                   onClick={() => void handleTriggerSummary()}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-xl text-xs font-medium text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   {isSummarizing ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <FileText className="w-3.5 h-3.5" />
                   )}
-                  <span>{isSummarizing ? 'Merangkum…' : 'Rangkum ide'}</span>
+                  <span>
+                    {isSummarizing
+                      ? 'Merangkum…'
+                      : aiQuota
+                        ? `Rangkum (${aiQuota.remaining}/${aiQuota.limit})`
+                        : 'Rangkum ide'}
+                  </span>
                 </button>
               )}
             </div>
@@ -366,14 +378,14 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                 <button
                   type="button"
                   onClick={() => void onDeleteCascade(selectedIdea.id)}
-                  className="min-h-[40px] px-4 rounded-pill bg-danger text-danger-fg text-xs font-semibold hover:opacity-90 cursor-pointer"
+                  className="min-h-[36px] px-3.5 rounded-pill bg-danger text-danger-fg text-xs font-semibold hover:opacity-90 cursor-pointer"
                 >
                   Ya, hapus
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="min-h-[40px] px-4 rounded-pill border border-line-strong bg-surface text-xs font-medium text-ink-soft cursor-pointer"
+                  className="min-h-[36px] px-3.5 rounded-pill border border-line-strong bg-surface text-xs font-medium text-ink-soft cursor-pointer"
                 >
                   Batal
                 </button>
@@ -382,7 +394,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-danger hover:bg-danger-bg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-xl text-xs font-medium text-danger hover:bg-danger-bg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hapus</span>
@@ -393,12 +405,6 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           {!isOnline && !selectedIdea.aiSummary && (
             <p className="text-[11px] text-ink-muted">
               Ringkasan AI memerlukan koneksi internet.
-            </p>
-          )}
-
-          {isOnline && aiQuota && (
-            <p className="text-[11px] text-ink-muted font-mono">
-              Kuota AI bulan ini: {aiQuota.used}/{aiQuota.limit} ({aiQuota.plan === 'pro' ? 'Pro' : 'Gratis'})
             </p>
           )}
 

@@ -808,7 +808,7 @@ export default function App() {
       </footer>
 
       {/* Thumb-Zone Floating Action Button on Mobile */}
-      {activeTab !== 'settings' && (showScrollFab || activeTab !== 'capture' || selectedIdea !== null) && (
+      {activeTab !== 'settings' && selectedIdea === null && (showScrollFab || activeTab !== 'capture') && (
         <button
           type="button"
           onClick={handleJumpToQuickCapture}
