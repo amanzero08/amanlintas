@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, FileText } from 'lucide-react';
+import { BadgeCheck, ChevronRight } from 'lucide-react';
 import { formatCapturedTime, formatShortPlace } from '../lib/ideaTree';
 import type { Idea } from '../types/idea';
 
@@ -73,7 +73,7 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
               aria-label="Sudah ada ringkasan"
               className="inline-flex items-center text-accent-text"
             >
-              <FileText className="w-3.5 h-3.5" />
+              <BadgeCheck className="w-3.5 h-3.5" />
             </span>
           </>
         )}

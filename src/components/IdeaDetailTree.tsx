@@ -9,7 +9,7 @@ import {
   Trash2,
   Check,
   X,
-  FileText,
+  BadgeCheck,
   RefreshCw,
   Loader2,
   Plus,
@@ -382,7 +382,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                     aria-expanded={showSummaryDetails}
                     className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-pill bg-tint text-accent-text hover:opacity-90 text-xs font-medium transition-opacity cursor-pointer"
                   >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>{showSummaryDetails ? 'Tutup ringkasan' : 'Lihat ringkasan'}</span>
                   </button>
                 ) : (
@@ -395,7 +395,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                     {isSummarizing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <FileText className="w-3.5 h-3.5" />
+                      <BadgeCheck className="w-3.5 h-3.5" />
                     )}
                     <span>
                       {isSummarizing
@@ -468,7 +468,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
               id="ai-summary-heading"
               className="font-display text-sm font-bold text-brand-text flex items-center gap-2"
             >
-              <FileText className="w-4 h-4 shrink-0" />
+              <BadgeCheck className="w-4 h-4 shrink-0" />
               <span>Ringkasan gagasan</span>
             </h3>
 
