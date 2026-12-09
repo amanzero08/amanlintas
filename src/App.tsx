@@ -56,7 +56,7 @@ import {
 import type { AiQuotaInfo, AppSettings, GeoFix, Idea, IdeaSource } from './types/idea';
 
 type ActiveTab = 'capture' | 'explore' | 'settings';
-type ExploreFilter = 'all' | 'branched' | 'edited';
+type ExploreSort = 'newest' | 'oldest';
 
 export default function App() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -65,7 +65,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('capture');
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [exploreFilter, setExploreFilter] = useState<ExploreFilter>('all');
+  const [exploreSort, setExploreSort] = useState<ExploreSort>('newest');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollFab, setShowScrollFab] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
@@ -468,14 +468,6 @@ export default function App() {
         if (!q && item.parentId !== null) {
           return false;
         }
-        if (exploreFilter === 'branched') {
-          if (item.parentId !== null) return false;
-          if (countAllDescendants(ideas, item.id) === 0) return false;
-        }
-        if (exploreFilter === 'edited') {
-          if (item.parentId !== null) return false;
-          if (!activityMap.get(item.id)?.wasEdited) return false;
-        }
         if (q) {
           const matchContent = item.content.toLowerCase().includes(q);
           const matchPlace = item.placeLabel?.toLowerCase().includes(q) ?? false;
@@ -486,9 +478,9 @@ export default function App() {
       .sort((a, b) => {
         const actA = activityMap.get(a.id)?.lastActivityMs ?? Date.parse(a.capturedAt);
         const actB = activityMap.get(b.id)?.lastActivityMs ?? Date.parse(b.capturedAt);
-        return actB - actA;
+        return exploreSort === 'oldest' ? actA - actB : actB - actA;
       });
-  }, [activityMap, exploreFilter, ideas, searchQuery]);
+  }, [activityMap, exploreSort, ideas, searchQuery]);
 
   const selectedIdea = useMemo(
     () => ideas.find((item) => item.id === selectedIdeaId) ?? null,
@@ -743,27 +735,26 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Interactive Filter Tabs */}
+                  {/* Sort Tabs: Terbaru | Terlama */}
                   <div
                     role="tablist"
-                    aria-label="Filter catatan"
+                    aria-label="Urutkan catatan"
                     className="flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line"
                   >
                     {(
                       [
-                        { key: 'all', label: 'Semua' },
-                        { key: 'branched', label: 'Bercabang' },
-                        { key: 'edited', label: 'Diperbarui' },
-                      ] as { key: ExploreFilter; label: string }[]
+                        { key: 'newest', label: 'Terbaru' },
+                        { key: 'oldest', label: 'Terlama' },
+                      ] as { key: ExploreSort; label: string }[]
                     ).map((tab) => (
                       <button
                         key={tab.key}
                         role="tab"
-                        aria-selected={exploreFilter === tab.key}
+                        aria-selected={exploreSort === tab.key}
                         type="button"
-                        onClick={() => setExploreFilter(tab.key)}
+                        onClick={() => setExploreSort(tab.key)}
                         className={`flex-1 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                          exploreFilter === tab.key
+                          exploreSort === tab.key
                             ? 'bg-surface text-ink shadow-xs'
                             : 'text-ink-muted hover:text-ink'
                         }`}
