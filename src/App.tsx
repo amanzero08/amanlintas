@@ -27,6 +27,7 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   countAllDescendants,
   flattenDescendantsForSummary,
+  getAncestors,
   getIdeaActivityInfo,
 } from './lib/ideaTree';
 import { fetchAiQuota, requestIdeaSummary, SummarizeApiError } from './lib/summarizeApi';
@@ -263,10 +264,13 @@ export default function App() {
     async (parentId: string | null, payload: { content: string; source: IdeaSource }) => {
       const nowIso = new Date().toISOString();
       const immediateFix = getImmediateFix();
+      const resolvedParentId = parentId
+        ? (getAncestors(ideas, parentId)[0]?.id ?? parentId)
+        : null;
 
       const newIdea: Idea = {
         id: crypto.randomUUID(),
-        parentId,
+        parentId: resolvedParentId,
         content: payload.content,
         source: payload.source,
         capturedAt: nowIso,
@@ -324,6 +328,7 @@ export default function App() {
       enrichPlaceInBackground,
       geoStatus,
       getImmediateFix,
+      ideas,
       inflightPromiseRef,
       settings.gpsEnabled,
       showToast,

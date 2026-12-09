@@ -153,6 +153,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const ancestors = getAncestors(ideas, selectedIdea.id);
   const directChildren = getDirectChildren(ideas, selectedIdea.id);
   const totalDescendants = countAllDescendants(ideas, selectedIdea.id);
+  const isRootIdea = selectedIdea.parentId === null;
 
   React.useEffect(() => {
     setIsEditingContent(false);
@@ -484,60 +485,77 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
         </section>
       )}
 
-      {/* Branch / Child Thought Composer */}
-      <section aria-labelledby="branch-composer-heading" className="space-y-2.5">
-        <h3
-          id="branch-composer-heading"
-          className="font-display text-sm font-bold text-ink flex items-center gap-2"
-        >
-          <GitBranch className="w-4 h-4 text-brand-text" />
-          <span>Tambah pemikiran turunan</span>
-        </h3>
-        <CaptureComposer
-          compact
-          placeholder="Tulis pertanyaan, pertimbangan, atau kelanjutan ide ini…"
-          submitLabel="Tambah pemikiran"
-          gpsEnabled={gpsEnabled}
-          geoStatus={geoStatus}
-          onWarmLocation={onWarmLocation}
-          onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
-        />
-      </section>
+      {/* Branch / Child Thought Composer (1-level branching: only on root ideas) */}
+      {isRootIdea ? (
+        <section aria-labelledby="branch-composer-heading" className="space-y-2.5">
+          <h3
+            id="branch-composer-heading"
+            className="font-display text-sm font-bold text-ink flex items-center gap-2"
+          >
+            <GitBranch className="w-4 h-4 text-brand-text" />
+            <span>Tambah pemikiran turunan</span>
+          </h3>
+          <CaptureComposer
+            compact
+            placeholder="Tulis pertanyaan, pertimbangan, atau kelanjutan ide ini…"
+            submitLabel="Tambah pemikiran"
+            gpsEnabled={gpsEnabled}
+            geoStatus={geoStatus}
+            onWarmLocation={onWarmLocation}
+            onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
+          />
+        </section>
+      ) : ancestors.length > 0 ? (
+        <div className="rounded-2xl bg-subtle/60 border border-line px-4 py-3 flex items-center justify-between gap-3">
+          <p className="text-xs text-ink-soft">
+            Ini adalah pemikiran turunan (1 tingkat).
+          </p>
+          <button
+            type="button"
+            onClick={() => onSelectIdea(ancestors[0].id)}
+            className="text-xs font-semibold text-brand-text hover:underline shrink-0 cursor-pointer"
+          >
+            Ke ide utama →
+          </button>
+        </div>
+      ) : null}
 
       {/* Thought Tree */}
-      <section aria-labelledby="thought-tree-heading" className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h3
-            id="thought-tree-heading"
-            className="font-display text-sm font-bold text-ink"
-          >
-            Pohon pemikiran
-          </h3>
-          <span className="text-xs text-ink-muted font-mono">
-            {totalDescendants} turunan
-          </span>
-        </div>
+      {(isRootIdea || directChildren.length > 0) && (
+        <section aria-labelledby="thought-tree-heading" className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3
+              id="thought-tree-heading"
+              className="font-display text-sm font-bold text-ink"
+            >
+              Pohon pemikiran
+            </h3>
+            <span className="text-xs text-ink-muted font-mono">
+              {totalDescendants} turunan
+            </span>
+          </div>
 
-        {directChildren.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line-strong p-6 text-center">
-            <p className="text-sm text-ink-muted">
-              Belum ada pemikiran turunan. Tambahkan cabang pertama di atas untuk mengembangkan gagasan ini.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-1">
-            {directChildren.map((child) => (
-              <TreeBranchNode
-                key={child.id}
-                node={child}
-                ideas={ideas}
-                depth={0}
-                onSelectIdea={onSelectIdea}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+          {directChildren.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-strong p-6 text-center">
+              <p className="text-sm text-ink-muted">
+                Belum ada pemikiran turunan. Tambahkan cabang pertama di atas untuk mengembangkan gagasan ini.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {directChildren.map((child) => (
+                <TreeBranchNode
+                  key={child.id}
+                  node={child}
+                  ideas={ideas}
+                  depth={0}
+                  onSelectIdea={onSelectIdea}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };
