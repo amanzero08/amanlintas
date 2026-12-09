@@ -457,7 +457,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
               <BrandWordmark className="text-lg" />
             </h2>
             <p className="text-[13px] leading-[18px] text-ink-muted">
-              Setiap ide layak diselamatkan. · Bagian dari ekosistem Aman.
+              Setiap ide layak diselamatkan.
             </p>
           </div>
         </div>

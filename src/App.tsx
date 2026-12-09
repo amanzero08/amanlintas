@@ -804,7 +804,7 @@ export default function App() {
 
       {/* Subtle Copyright Footnote */}
       <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-24 md:pb-8 text-center text-[13px] leading-[18px] text-ink-muted">
-        <p>© {new Date().getFullYear()} Amanlintas · Bagian dari ekosistem Aman.</p>
+        <p>© {new Date().getFullYear()} Amanlintas · Setiap ide layak diselamatkan.</p>
       </footer>
 
       {/* Thumb-Zone Floating Action Button on Mobile */}
