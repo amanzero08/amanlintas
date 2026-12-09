@@ -81,6 +81,8 @@ export default function App() {
 
   const mainInputRef = useRef<HTMLTextAreaElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const listScrollYRef = useRef<number>(0);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -185,9 +187,9 @@ export default function App() {
     void syncUserWorkspace();
 
     const userAvatarUrl =
-    typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+      typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
 
-  return () => {
+    return () => {
       active = false;
     };
   }, [user?.id, isOnline]);
@@ -471,6 +473,34 @@ export default function App() {
     [ideas, selectedIdeaId]
   );
 
+  const handleSelectIdea = useCallback(
+    (id: string) => {
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+      if (isMobile && selectedIdeaId === null) {
+        listScrollYRef.current = window.scrollY;
+      }
+      setSelectedIdeaId(id);
+      window.requestAnimationFrame(() => {
+        if (isMobile) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        } else {
+          detailPanelRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      });
+    },
+    [selectedIdeaId]
+  );
+
+  const handleCloseDetail = useCallback(() => {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+    setSelectedIdeaId(null);
+    if (isMobile) {
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: listScrollYRef.current, behavior: 'auto' });
+      });
+    }
+  }, []);
+
   const handleJumpToQuickCapture = () => {
     setSelectedIdeaId(null);
     setActiveTab('capture');
@@ -538,9 +568,9 @@ export default function App() {
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               const userAvatarUrl =
-    typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+                typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
 
-  return (
+              return (
                 <button
                   key={item.id}
                   type="button"
@@ -549,11 +579,10 @@ export default function App() {
                     setActiveTab(item.id);
                     if (item.id === 'settings') setSelectedIdeaId(null);
                   }}
-                  className={`min-h-[44px] text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
-                    isActive
+                  className={`min-h-[44px] text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${isActive
                       ? 'border-brand text-ink'
                       : 'border-transparent text-ink-muted hover:text-ink'
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </button>
@@ -625,9 +654,8 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             {/* Left / Primary Column */}
             <div
-              className={`lg:col-span-6 space-y-6 ${
-                selectedIdea ? 'hidden lg:block' : 'block'
-              }`}
+              className={`lg:col-span-6 space-y-6 ${selectedIdea ? 'hidden lg:block' : 'block'
+                }`}
             >
               {activeTab === 'capture' && (
                 <>
@@ -676,7 +704,7 @@ export default function App() {
                             idea={idea}
                             branchCount={branchCounts.get(idea.id) ?? 0}
                             isSelected={selectedIdeaId === idea.id}
-                            onSelect={setSelectedIdeaId}
+                            onSelect={handleSelectIdea}
                           />
                         ))}
                       </div>
@@ -718,11 +746,10 @@ export default function App() {
                         aria-selected={sourceFilter === tab.key}
                         type="button"
                         onClick={() => setSourceFilter(tab.key)}
-                        className={`flex-1 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                          sourceFilter === tab.key
+                        className={`flex-1 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${sourceFilter === tab.key
                             ? 'bg-surface text-ink shadow-xs'
                             : 'text-ink-muted hover:text-ink'
-                        }`}
+                          }`}
                       >
                         {tab.label}
                       </button>
@@ -750,7 +777,7 @@ export default function App() {
                             idea={idea}
                             branchCount={countAllDescendants(ideas, idea.id)}
                             isSelected={selectedIdeaId === idea.id}
-                            onSelect={setSelectedIdeaId}
+                            onSelect={handleSelectIdea}
                           />
                         </div>
                       ))}
@@ -762,7 +789,8 @@ export default function App() {
 
             {/* Right / Detail & Thought Tree Column */}
             <div
-              className={`lg:col-span-6 ${
+              ref={detailPanelRef}
+              className={`lg:col-span-6 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto lg:pr-1 ${
                 selectedIdea ? 'block' : 'hidden lg:block'
               }`}
             >
@@ -775,8 +803,8 @@ export default function App() {
                   gpsEnabled={settings.gpsEnabled}
                   geoStatus={geoStatus}
                   onWarmLocation={() => void warmLocation()}
-                  onSelectIdea={setSelectedIdeaId}
-                  onBack={() => setSelectedIdeaId(null)}
+                  onSelectIdea={handleSelectIdea}
+                  onBack={handleCloseDetail}
                   onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
                   onUpdateContent={handleUpdateContent}
                   onUpdatePlaceLabel={handleUpdatePlaceLabel}
