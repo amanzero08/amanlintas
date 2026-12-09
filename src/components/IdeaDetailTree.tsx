@@ -363,59 +363,14 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           )}
 
           {/* Actions Row */}
-          <div className="pt-1 flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setIsEditingContent((v) => !v)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 -ml-2 rounded-xl text-xs font-medium text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Sunting</span>
-              </button>
-
-              {isRootIdea && (
-                selectedIdea.aiSummary ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowSummaryDetails((v) => !v)}
-                    aria-expanded={showSummaryDetails}
-                    className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-pill bg-tint text-accent-text hover:opacity-90 text-xs font-medium transition-opacity cursor-pointer"
-                  >
-                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{showSummaryDetails ? 'Tutup ringkasan' : 'Lihat ringkasan'}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
-                    onClick={() => void handleTriggerSummary()}
-                    className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-pill bg-subtle text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium transition-colors cursor-pointer"
-                  >
-                    {isSummarizing ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <BadgeCheck className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {isSummarizing
-                        ? 'Merangkum…'
-                        : aiQuota
-                          ? `Rangkum (${aiQuota.remaining}/${aiQuota.limit})`
-                          : 'Rangkum'}
-                    </span>
-                  </button>
-                )
-              )}
-            </div>
-
-            {confirmDelete ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-danger">
-                  {totalDescendants > 0
-                    ? `Hapus beserta ${totalDescendants} pemikiran?`
-                    : 'Hapus ide ini?'}
-                </span>
+          {confirmDelete ? (
+            <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-danger">
+                {totalDescendants > 0
+                  ? `Hapus beserta ${totalDescendants} pemikiran?`
+                  : 'Hapus ide ini?'}
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
                 <button
                   type="button"
                   onClick={() => void onDeleteCascade(selectedIdea.id)}
@@ -431,17 +386,67 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                   Batal
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-xl text-xs font-medium text-danger hover:bg-danger-bg transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Hapus</span>
-              </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="pt-1 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                {isRootIdea && (
+                  selectedIdea.aiSummary ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowSummaryDetails((v) => !v)}
+                      aria-expanded={showSummaryDetails}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-pill bg-tint text-accent-text hover:opacity-90 text-xs font-medium whitespace-nowrap transition-opacity cursor-pointer"
+                    >
+                      <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>{showSummaryDetails ? 'Tutup ringkasan' : 'Lihat ringkasan'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
+                      onClick={() => void handleTriggerSummary()}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-pill bg-subtle text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
+                    >
+                      {isSummarizing ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isSummarizing
+                          ? 'Merangkum…'
+                          : aiQuota
+                            ? `Rangkum (${aiQuota.remaining}/${aiQuota.limit})`
+                            : 'Rangkum'}
+                      </span>
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingContent((v) => !v)}
+                  aria-label="Sunting teks"
+                  title="Sunting teks"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label="Hapus catatan"
+                  title="Hapus"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-danger hover:bg-danger-bg transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {!isOnline && !selectedIdea.aiSummary && (
             <p className="text-[11px] text-ink-muted">
