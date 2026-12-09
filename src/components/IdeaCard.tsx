@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, FileText } from 'lucide-react';
 import { formatCapturedTime, formatShortPlace } from '../lib/ideaTree';
 import type { Idea } from '../types/idea';
 
@@ -39,6 +39,18 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
             isSelected ? 'text-brand-text' : 'text-ink-muted'
           }`}
         />
+        {idea.aiSummary && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span
+              title="Sudah ada ringkasan"
+              aria-label="Sudah ada ringkasan"
+              className="inline-flex items-center text-accent-text"
+            >
+              <FileText className="w-3.5 h-3.5" />
+            </span>
+          </>
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-ink-muted">
@@ -62,6 +74,18 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-tint text-accent-text text-[11px] font-medium">
               Diperbarui {formatCapturedTime(editedAt)}
+            </span>
+          </>
+        )}
+        {idea.aiSummary && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span
+              title="Sudah ada ringkasan"
+              aria-label="Sudah ada ringkasan"
+              className="inline-flex items-center text-accent-text"
+            >
+              <FileText className="w-3.5 h-3.5" />
             </span>
           </>
         )}
