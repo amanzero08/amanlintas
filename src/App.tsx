@@ -551,8 +551,8 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Single Contextual Action + Theme Switch */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Contextual Actions + Theme Switch + User Avatar */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <PWAInstallButton variant="header" />
             <button
               type="button"
@@ -562,6 +562,26 @@ export default function App() {
             >
               <Sun className="w-4 h-4 hidden dark:block" />
               <Moon className="w-4 h-4 block dark:hidden" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setSelectedIdeaId(null);
+              }}
+              title={user.email ?? 'Akun Anda'}
+              aria-label={user.email ? `Akun ${user.email}` : 'Buka pengaturan akun'}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl hover:bg-subtle transition-colors cursor-pointer"
+            >
+              <span
+                className={`w-8 h-8 rounded-full flex items-center justify-center font-display text-xs font-bold border transition-colors ${
+                  activeTab === 'settings'
+                    ? 'bg-brand text-brand-fg border-brand'
+                    : 'bg-subtle text-ink border-line'
+                }`}
+              >
+                {(user.email?.trim().charAt(0) || 'A').toUpperCase()}
+              </span>
             </button>
           </div>
         </div>
