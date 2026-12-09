@@ -73,3 +73,4 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     </span>
   );
 };
+

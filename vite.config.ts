@@ -6,10 +6,29 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const rawAppUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
+  const vercelProdUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  const publicBaseUrl =
+    rawAppUrl && rawAppUrl !== 'MY_APP_URL'
+      ? rawAppUrl
+      : vercelProdUrl
+        ? `https://${vercelProdUrl}`
+        : vercelUrl
+          ? `https://${vercelUrl}`
+          : '';
+
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'resolve-og-image-url',
+        transformIndexHtml(html) {
+          if (!publicBaseUrl) return html;
+          return html.replace(/content="\/og-image\.png"/g, `content="${publicBaseUrl}/og-image.png"`);
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'og-image.png'],
