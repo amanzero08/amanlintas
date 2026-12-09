@@ -39,18 +39,6 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
             isSelected ? 'text-brand-text' : 'text-ink-muted'
           }`}
         />
-        {idea.aiSummary && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span
-              title="Sudah ada ringkasan"
-              aria-label="Sudah ada ringkasan"
-              className="inline-flex items-center text-accent-text"
-            >
-              <FileText className="w-3.5 h-3.5" />
-            </span>
-          </>
-        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-ink-muted">
