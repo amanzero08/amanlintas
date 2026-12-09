@@ -43,8 +43,6 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-[18px] text-ink-muted">
         <span className="font-mono">{formatCapturedTime(idea.capturedAt)}</span>
-        <span aria-hidden="true">·</span>
-        <span>{idea.source === 'voice' ? 'Suara' : 'Teks'}</span>
         {locationText && (
           <>
             <span aria-hidden="true">·</span>

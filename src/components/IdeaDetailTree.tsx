@@ -12,6 +12,7 @@ import {
   FileText,
   RefreshCw,
   Loader2,
+  Plus,
 } from 'lucide-react';
 import type { GeoStatus } from '../hooks/useGeolocation';
 import {
@@ -85,8 +86,6 @@ const TreeBranchNode: React.FC<TreeBranchProps> = ({ node, ideas, depth, onSelec
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
                 <span className="font-mono">{formatCapturedTime(node.capturedAt)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{node.source === 'voice' ? 'Suara' : 'Teks'}</span>
                 {locationText && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -145,6 +144,8 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const [draftContent, setDraftContent] = useState(selectedIdea.content);
   const [isEditingPlace, setIsEditingPlace] = useState(false);
   const [showLocationDetails, setShowLocationDetails] = useState(false);
+  const [showBranchComposer, setShowBranchComposer] = useState(false);
+  const [showSummaryDetails, setShowSummaryDetails] = useState(false);
   const [draftPlace, setDraftPlace] = useState(selectedIdea.placeLabel ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -160,6 +161,8 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
     setDraftContent(selectedIdea.content);
     setIsEditingPlace(false);
     setShowLocationDetails(false);
+    setShowBranchComposer(false);
+    setShowSummaryDetails(false);
     setDraftPlace(selectedIdea.placeLabel ?? '');
     setConfirmDelete(false);
     setSummaryError(null);
@@ -184,6 +187,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
     setSummaryError(null);
     try {
       await onSummarizeIdea(selectedIdea.id);
+      setShowSummaryDetails(true);
     } catch (err: unknown) {
       setSummaryError(
         err instanceof Error ? err.message : 'Gagal membuat ringkasan ide.'
@@ -272,8 +276,6 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
             <span className="font-mono" title={formatFullDateTime(selectedIdea.capturedAt)}>
               {formatCapturedTime(selectedIdea.capturedAt)}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{selectedIdea.source === 'voice' ? 'Suara' : 'Teks'}</span>
             <span aria-hidden="true">·</span>
             <button
               type="button"
@@ -372,26 +374,38 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                 <span>Sunting</span>
               </button>
 
-              {isRootIdea && !selectedIdea.aiSummary && (
-                <button
-                  type="button"
-                  disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
-                  onClick={() => void handleTriggerSummary()}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-xl text-xs font-medium text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  {isSummarizing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FileText className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {isSummarizing
-                      ? 'Merangkum…'
-                      : aiQuota
-                        ? `Rangkum (${aiQuota.remaining}/${aiQuota.limit})`
-                        : 'Rangkum ide'}
-                  </span>
-                </button>
+              {isRootIdea && (
+                selectedIdea.aiSummary ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowSummaryDetails((v) => !v)}
+                    aria-expanded={showSummaryDetails}
+                    className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-pill bg-tint text-accent-text hover:opacity-90 text-xs font-medium transition-opacity cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span>{showSummaryDetails ? 'Tutup ringkasan' : 'Lihat ringkasan'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
+                    onClick={() => void handleTriggerSummary()}
+                    className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-pill bg-subtle text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    {isSummarizing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileText className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isSummarizing
+                        ? 'Merangkum…'
+                        : aiQuota
+                          ? `Rangkum (${aiQuota.remaining}/${aiQuota.limit})`
+                          : 'Rangkum'}
+                    </span>
+                  </button>
+                )
               )}
             </div>
 
@@ -443,11 +457,11 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
         </div>
       </article>
 
-      {/* AI Summary Section (persisted locally once generated) */}
-      {selectedIdea.aiSummary && (
+      {/* AI Summary Section (collapsed behind clickable badge until opened) */}
+      {selectedIdea.aiSummary && showSummaryDetails && (
         <section
           aria-labelledby="ai-summary-heading"
-          className="rounded-2xl bg-tint border border-line-strong p-5 space-y-3"
+          className="rounded-2xl bg-tint border border-line-strong p-4 sm:p-5 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3
@@ -474,10 +488,13 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => void onClearSummary(selectedIdea.id)}
+                onClick={() => {
+                  setShowSummaryDetails(false);
+                  void onClearSummary(selectedIdea.id);
+                }}
                 className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-ink-muted hover:bg-surface/70 cursor-pointer"
               >
-                Tutup
+                Hapus
               </button>
             </div>
           </div>
@@ -511,27 +528,8 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
         </section>
       )}
 
-      {/* Branch / Child Thought Composer (1-level branching: only on root ideas) */}
-      {isRootIdea ? (
-        <section aria-labelledby="branch-composer-heading" className="space-y-2.5">
-          <h3
-            id="branch-composer-heading"
-            className="font-display text-sm font-bold text-ink flex items-center gap-2"
-          >
-            <GitBranch className="w-4 h-4 text-brand-text" />
-            <span>Tambah pemikiran turunan</span>
-          </h3>
-          <CaptureComposer
-            compact
-            placeholder="Tulis pertanyaan, pertimbangan, atau kelanjutan ide ini…"
-            submitLabel="Tambah pemikiran"
-            gpsEnabled={gpsEnabled}
-            geoStatus={geoStatus}
-            onWarmLocation={onWarmLocation}
-            onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
-          />
-        </section>
-      ) : ancestors.length > 0 ? (
+      {/* Notice when viewing a 1-level child thought */}
+      {!isRootIdea && ancestors.length > 0 && (
         <div className="rounded-2xl bg-subtle/60 border border-line px-4 py-3 flex items-center justify-between gap-3">
           <p className="text-xs text-ink-soft">
             Ini adalah pemikiran turunan (1 tingkat).
@@ -544,29 +542,81 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
             Ke ide utama →
           </button>
         </div>
-      ) : null}
+      )}
 
       {/* Thought Tree */}
       {(isRootIdea || directChildren.length > 0) && (
-        <section aria-labelledby="thought-tree-heading" className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3
-              id="thought-tree-heading"
-              className="font-display text-sm font-bold text-ink"
-            >
-              Pohon pemikiran
-            </h3>
-            <span className="text-xs text-ink-muted font-mono">
-              {totalDescendants} turunan
-            </span>
+        <section aria-labelledby="thought-tree-heading" className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3
+                id="thought-tree-heading"
+                className="font-display text-sm font-bold text-ink flex items-center gap-1.5"
+              >
+                <GitBranch className="w-4 h-4 text-brand-text" />
+                <span>Pohon pemikiran</span>
+              </h3>
+              <span className="text-xs text-ink-muted font-mono">
+                ({totalDescendants})
+              </span>
+            </div>
+
+            {isRootIdea && (
+              <button
+                type="button"
+                onClick={() => setShowBranchComposer((v) => !v)}
+                aria-expanded={showBranchComposer}
+                className="inline-flex items-center gap-1 min-h-[34px] px-3 rounded-pill bg-subtle hover:bg-line text-xs font-semibold text-ink transition-colors cursor-pointer"
+              >
+                {showBranchComposer ? (
+                  <>
+                    <X className="w-3.5 h-3.5" />
+                    <span>Batal</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
+          {isRootIdea && showBranchComposer && (
+            <CaptureComposer
+              compact
+              autoFocus
+              placeholder="Tulis pertanyaan, pertimbangan, atau kelanjutan ide ini…"
+              submitLabel="Tambah pemikiran"
+              gpsEnabled={gpsEnabled}
+              geoStatus={geoStatus}
+              onWarmLocation={onWarmLocation}
+              onSave={async (payload) => {
+                await onAddChildIdea(selectedIdea.id, payload);
+                setShowBranchComposer(false);
+              }}
+            />
+          )}
+
           {directChildren.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line-strong p-6 text-center">
-              <p className="text-sm text-ink-muted">
-                Belum ada pemikiran turunan. Tambahkan cabang pertama di atas untuk mengembangkan gagasan ini.
-              </p>
-            </div>
+            !showBranchComposer && (
+              <div className="rounded-2xl border border-dashed border-line-strong p-5 text-center space-y-2">
+                <p className="text-xs sm:text-sm text-ink-muted">
+                  Belum ada pemikiran turunan.
+                </p>
+                {isRootIdea && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBranchComposer(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-pill bg-subtle hover:bg-line text-xs font-semibold text-ink transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah pemikiran turunan</span>
+                  </button>
+                )}
+              </div>
+            )
           ) : (
             <div className="space-y-1">
               {directChildren.map((child) => (
