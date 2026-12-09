@@ -126,3 +126,60 @@ export function flattenDescendantsForSummary(ideas: Idea[], rootId: string): Fla
 export function formatCoords(lat: number, lng: number): string {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
+
+export function getIdeaActivityInfo(
+  ideas: Idea[],
+  ideaId: string
+): { lastActivityMs: number; lastActivityIso: string; wasEdited: boolean } {
+  const byId = new Map(ideas.map((item) => [item.id, item]));
+  const target = byId.get(ideaId);
+  if (!target) {
+    return { lastActivityMs: 0, lastActivityIso: '', wasEdited: false };
+  }
+
+  const capturedMs = Date.parse(target.capturedAt) || 0;
+  let maxMs = capturedMs;
+  let maxIso = target.capturedAt;
+
+  const targetUpdatedMs = target.updatedAt ? Date.parse(target.updatedAt) : 0;
+  if (targetUpdatedMs > maxMs) {
+    maxMs = targetUpdatedMs;
+    maxIso = target.updatedAt!;
+  }
+
+  const childrenMap = new Map<string, Idea[]>();
+  for (const item of ideas) {
+    if (item.parentId) {
+      const list = childrenMap.get(item.parentId) ?? [];
+      list.push(item);
+      childrenMap.set(item.parentId, list);
+    }
+  }
+
+  const stack = [...(childrenMap.get(ideaId) ?? [])];
+  const visited = new Set<string>([ideaId]);
+
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (visited.has(node.id)) continue;
+    visited.add(node.id);
+
+    for (const candidateIso of [node.capturedAt, node.updatedAt]) {
+      if (!candidateIso) continue;
+      const ms = Date.parse(candidateIso);
+      if (ms > maxMs) {
+        maxMs = ms;
+        maxIso = candidateIso;
+      }
+    }
+
+    const nested = childrenMap.get(node.id);
+    if (nested) {
+      stack.push(...nested);
+    }
+  }
+
+  // Require > 15s gap so background GPS enrichment right after creation does not mark a brand-new idea as edited
+  const wasEdited = maxMs - capturedMs > 15_000;
+  return { lastActivityMs: maxMs, lastActivityIso: maxIso, wasEdited };
+}

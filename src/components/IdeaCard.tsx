@@ -6,6 +6,7 @@ import type { Idea } from '../types/idea';
 interface IdeaCardProps {
   idea: Idea;
   branchCount: number;
+  editedAt?: string | null;
   isSelected?: boolean;
   onSelect: (id: string) => void;
 }
@@ -13,6 +14,7 @@ interface IdeaCardProps {
 export const IdeaCard: React.FC<IdeaCardProps> = ({
   idea,
   branchCount,
+  editedAt = null,
   isSelected = false,
   onSelect,
 }) => {
@@ -56,6 +58,14 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
             <span aria-hidden="true">·</span>
             <span className="font-medium text-brand-text">
               {branchCount} pemikiran turunan
+            </span>
+          </>
+        )}
+        {editedAt && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-tint text-accent-text text-[11px] font-medium">
+              Diperbarui {formatCapturedTime(editedAt)}
             </span>
           </>
         )}

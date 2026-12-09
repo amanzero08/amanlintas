@@ -19,11 +19,16 @@ import { IdeaCard } from './components/IdeaCard';
 import { IdeaDetailTree } from './components/IdeaDetailTree';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsAndPrivacy } from './components/SettingsAndPrivacy';
+import { AppBootSkeleton, IdeaCardSkeleton, ListLoadingSkeleton } from './components/Skeleton';
 import { UserAvatar } from './components/UserAvatar';
 import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { countAllDescendants, flattenDescendantsForSummary } from './lib/ideaTree';
+import {
+  countAllDescendants,
+  flattenDescendantsForSummary,
+  getIdeaActivityInfo,
+} from './lib/ideaTree';
 import { fetchAiQuota, requestIdeaSummary, SummarizeApiError } from './lib/summarizeApi';
 import {
   applyThemePreference,
@@ -52,6 +57,7 @@ import type { AiQuotaInfo, AppSettings, GeoFix, Idea, IdeaSource } from './types
 
 type ActiveTab = 'capture' | 'explore' | 'settings';
 type SourceFilter = 'all' | 'text' | 'voice' | 'branched';
+type ExploreSortOrder = 'newest' | 'edited';
 
 export default function App() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -61,6 +67,7 @@ export default function App() {
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [exploreSort, setExploreSort] = useState<ExploreSortOrder>('newest');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollFab, setShowScrollFab] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
@@ -328,22 +335,24 @@ export default function App() {
   );
 
   const handleUpdateContent = useCallback(async (id: string, content: string) => {
-    const updated = await updateIdeaFields(id, { content });
+    const updatedAt = new Date().toISOString();
+    const updated = await updateIdeaFields(id, { content, updatedAt });
     if (updated) {
       setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
       if (user) {
-        void updateCloudIdeaFields(user.id, id, { content });
+        void updateCloudIdeaFields(user.id, id, { content, updatedAt });
       }
       showToast('Perubahan disimpan.');
     }
   }, [showToast, user]);
 
   const handleUpdatePlaceLabel = useCallback(async (id: string, placeLabel: string | null) => {
-    const updated = await updateIdeaFields(id, { placeLabel });
+    const updatedAt = new Date().toISOString();
+    const updated = await updateIdeaFields(id, { placeLabel, updatedAt });
     if (updated) {
       setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
       if (user) {
-        void updateCloudIdeaFields(user.id, id, { placeLabel });
+        void updateCloudIdeaFields(user.id, id, { placeLabel, updatedAt });
       }
       showToast('Nama tempat diperbarui.');
     }
@@ -403,11 +412,12 @@ export default function App() {
         if (quota) {
           setAiQuota(quota);
         }
-        const updated = await updateIdeaFields(id, { aiSummary });
+        const updatedAt = new Date().toISOString();
+        const updated = await updateIdeaFields(id, { aiSummary, updatedAt });
         if (updated) {
           setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
           if (user) {
-            void updateCloudIdeaFields(user.id, id, { aiSummary });
+            void updateCloudIdeaFields(user.id, id, { aiSummary, updatedAt });
           }
           showToast('Ringkasan ide tersimpan.');
         }
@@ -445,6 +455,14 @@ export default function App() {
     return map;
   }, [ideas, rootIdeas]);
 
+  const activityMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof getIdeaActivityInfo>>();
+    for (const item of ideas) {
+      map.set(item.id, getIdeaActivityInfo(ideas, item.id));
+    }
+    return map;
+  }, [ideas]);
+
   const filteredExploreIdeas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ideas
@@ -465,8 +483,15 @@ export default function App() {
         }
         return true;
       })
-      .sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
-  }, [ideas, searchQuery, sourceFilter]);
+      .sort((a, b) => {
+        if (exploreSort === 'edited') {
+          const actA = activityMap.get(a.id)?.lastActivityMs ?? Date.parse(a.capturedAt);
+          const actB = activityMap.get(b.id)?.lastActivityMs ?? Date.parse(b.capturedAt);
+          return actB - actA;
+        }
+        return new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime();
+      });
+  }, [activityMap, exploreSort, ideas, searchQuery, sourceFilter]);
 
   const selectedIdea = useMemo(
     () => ideas.find((item) => item.id === selectedIdeaId) ?? null,
@@ -517,12 +542,7 @@ export default function App() {
   ];
 
   if (isAuthLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-canvas text-ink gap-3">
-        <BrandMark className="w-10 h-10" />
-        <p className="text-[13px] leading-[18px] text-ink-muted">Memuat ruang Anda…</p>
-      </div>
-    );
+    return <AppBootSkeleton />;
   }
 
   if (!isAuthConfigured || !user) {
@@ -670,26 +690,31 @@ export default function App() {
                     />
                   </section>
 
-                  {/* Recent Ideas List */}
+                  {/* Latest Recorded Idea (1 focused card) */}
                   <section aria-labelledby="recent-ideas-heading" className="space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-3">
                       <h2
                         id="recent-ideas-heading"
                         className="font-display text-xs font-bold tracking-wider uppercase text-ink-muted"
                       >
-                        Terbaru
+                        Terakhir dicatat
                       </h2>
                       {rootIdeas.length > 0 && (
-                        <span className="text-xs font-mono text-ink-muted">
-                          {rootIdeas.length} ide
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedIdeaId(null);
+                            setActiveTab('explore');
+                          }}
+                          className="text-xs font-medium text-brand-text hover:underline cursor-pointer py-1"
+                        >
+                          Lihat semua ({rootIdeas.length}) →
+                        </button>
                       )}
                     </div>
 
                     {isLoading ? (
-                      <div className="rounded-2xl bg-surface border border-line p-6 text-sm text-ink-muted">
-                        Memuat catatan Anda…
-                      </div>
+                      <IdeaCardSkeleton />
                     ) : rootIdeas.length === 0 ? (
                       <div className="rounded-2xl bg-surface border border-line p-8 text-center space-y-2">
                         <p className="text-sm text-ink-soft leading-relaxed">
@@ -697,17 +722,12 @@ export default function App() {
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-3">
-                        {rootIdeas.map((idea) => (
-                          <IdeaCard
-                            key={idea.id}
-                            idea={idea}
-                            branchCount={branchCounts.get(idea.id) ?? 0}
-                            isSelected={selectedIdeaId === idea.id}
-                            onSelect={handleSelectIdea}
-                          />
-                        ))}
-                      </div>
+                      <IdeaCard
+                        idea={rootIdeas[0]}
+                        branchCount={branchCounts.get(rootIdeas[0].id) ?? 0}
+                        isSelected={selectedIdeaId === rootIdeas[0].id}
+                        onSelect={handleSelectIdea}
+                      />
                     )}
                   </section>
                 </>
@@ -756,7 +776,42 @@ export default function App() {
                     ))}
                   </div>
 
-                  {filteredExploreIdeas.length === 0 ? (
+                  {/* Sort Order Bar */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-ink-muted font-mono">
+                      {filteredExploreIdeas.length} catatan
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Urutkan catatan"
+                      className="inline-flex items-center gap-1 p-0.5 rounded-pill bg-subtle border border-line"
+                    >
+                      {(
+                        [
+                          { key: 'newest', label: 'Terbaru' },
+                          { key: 'edited', label: 'Terakhir disunting' },
+                        ] as { key: ExploreSortOrder; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          aria-pressed={exploreSort === opt.key}
+                          onClick={() => setExploreSort(opt.key)}
+                          className={`min-h-[32px] px-3 rounded-pill text-[11px] font-medium transition-colors cursor-pointer ${
+                            exploreSort === opt.key
+                              ? 'bg-surface text-ink shadow-xs'
+                              : 'text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {isLoading ? (
+                    <ListLoadingSkeleton count={4} />
+                  ) : filteredExploreIdeas.length === 0 ? (
                     <div className="rounded-2xl bg-surface border border-line p-8 text-center">
                       <p className="text-sm text-ink-muted">
                         {searchQuery.trim()
@@ -766,21 +821,25 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {filteredExploreIdeas.map((idea) => (
-                        <div key={idea.id} className="space-y-1">
-                          {idea.parentId && (
-                            <p className="text-[11px] font-medium text-brand-text px-1">
-                              Pemikiran turunan
-                            </p>
-                          )}
-                          <IdeaCard
-                            idea={idea}
-                            branchCount={countAllDescendants(ideas, idea.id)}
-                            isSelected={selectedIdeaId === idea.id}
-                            onSelect={handleSelectIdea}
-                          />
-                        </div>
-                      ))}
+                      {filteredExploreIdeas.map((idea) => {
+                        const activity = activityMap.get(idea.id);
+                        return (
+                          <div key={idea.id} className="space-y-1">
+                            {idea.parentId && (
+                              <p className="text-[11px] font-medium text-brand-text px-1">
+                                Pemikiran turunan
+                              </p>
+                            )}
+                            <IdeaCard
+                              idea={idea}
+                              branchCount={countAllDescendants(ideas, idea.id)}
+                              editedAt={activity?.wasEdited ? activity.lastActivityIso : null}
+                              isSelected={selectedIdeaId === idea.id}
+                              onSelect={handleSelectIdea}
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </section>

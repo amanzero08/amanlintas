@@ -94,7 +94,9 @@ export async function saveIdea(idea: Idea): Promise<void> {
 
 export async function updateIdeaFields(
   id: string,
-  patch: Partial<Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary'>>
+  patch: Partial<
+    Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary' | 'updatedAt'>
+  >
 ): Promise<Idea | null> {
   try {
     const db = await openDatabase();
@@ -210,6 +212,10 @@ export async function importIdeas(rawItems: unknown[]): Promise<number> {
         typeof record.createdAt === 'string' && !Number.isNaN(Date.parse(record.createdAt))
           ? record.createdAt
           : new Date().toISOString(),
+      updatedAt:
+        typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
+          ? record.updatedAt
+          : undefined,
       lat: typeof record.lat === 'number' ? record.lat : null,
       lng: typeof record.lng === 'number' ? record.lng : null,
       accuracyM: typeof record.accuracyM === 'number' ? record.accuracyM : null,

@@ -14,6 +14,7 @@ export interface Idea {
   source: IdeaSource;
   capturedAt: string;
   createdAt: string;
+  updatedAt?: string;
   lat: number | null;
   lng: number | null;
   accuracyM: number | null;

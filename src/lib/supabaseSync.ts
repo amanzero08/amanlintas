@@ -35,6 +35,7 @@ function rowToIdea(row: IdeaRow): Idea {
     source: row.source === 'voice' ? 'voice' : 'text',
     capturedAt: row.captured_at,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     lat: row.lat,
     lng: row.lng,
     accuracyM: row.accuracy_m,
@@ -52,7 +53,7 @@ function ideaToRow(userId: string, idea: Idea): IdeaRow {
     source: idea.source,
     captured_at: idea.capturedAt,
     created_at: idea.createdAt,
-    updated_at: new Date().toISOString(),
+    updated_at: idea.updatedAt ?? idea.capturedAt,
     lat: idea.lat,
     lng: idea.lng,
     accuracy_m: idea.accuracyM,
@@ -153,19 +154,22 @@ export async function upsertCloudIdeas(userId: string, ideas: Idea[]): Promise<b
 export async function updateCloudIdeaFields(
   userId: string,
   id: string,
-  patch: Partial<Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary'>>
+  patch: Partial<
+    Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary' | 'updatedAt'>
+  >
 ): Promise<boolean> {
   if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return false;
 
-  const updatePayload: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
+  const updatePayload: Record<string, unknown> = {};
+  if (patch.updatedAt !== undefined) updatePayload.updated_at = patch.updatedAt;
   if (patch.content !== undefined) updatePayload.content = patch.content;
   if (patch.placeLabel !== undefined) updatePayload.place_label = patch.placeLabel;
   if (patch.lat !== undefined) updatePayload.lat = patch.lat;
   if (patch.lng !== undefined) updatePayload.lng = patch.lng;
   if (patch.accuracyM !== undefined) updatePayload.accuracy_m = patch.accuracyM;
   if (patch.aiSummary !== undefined) updatePayload.ai_summary = patch.aiSummary;
+
+  if (Object.keys(updatePayload).length === 0) return true;
 
   const { error } = await supabase
     .from('ideas')
