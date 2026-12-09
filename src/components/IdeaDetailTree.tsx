@@ -19,6 +19,7 @@ import {
   formatCapturedTime,
   formatCoords,
   formatFullDateTime,
+  formatShortPlace,
   getAncestors,
   getDirectChildren,
 } from '../lib/ideaTree';
@@ -53,9 +54,7 @@ interface TreeBranchProps {
 const TreeBranchNode: React.FC<TreeBranchProps> = ({ node, ideas, depth, onSelectIdea }) => {
   const children = getDirectChildren(ideas, node.id);
   const [expanded, setExpanded] = useState(true);
-  const locationText =
-    node.placeLabel ??
-    (node.lat !== null && node.lng !== null ? formatCoords(node.lat, node.lng) : null);
+  const locationText = formatShortPlace(node.placeLabel, node.lat, node.lng);
 
   return (
     <div className={depth > 0 ? 'pl-4 ml-2 border-l border-line' : ''}>
@@ -145,6 +144,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const [isEditingContent, setIsEditingContent] = useState(false);
   const [draftContent, setDraftContent] = useState(selectedIdea.content);
   const [isEditingPlace, setIsEditingPlace] = useState(false);
+  const [showLocationDetails, setShowLocationDetails] = useState(false);
   const [draftPlace, setDraftPlace] = useState(selectedIdea.placeLabel ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -159,6 +159,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
     setIsEditingContent(false);
     setDraftContent(selectedIdea.content);
     setIsEditingPlace(false);
+    setShowLocationDetails(false);
     setDraftPlace(selectedIdea.placeLabel ?? '');
     setConfirmDelete(false);
     setSummaryError(null);
@@ -266,76 +267,101 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
         )}
 
         {/* Compact Unboxed Metadata */}
-        <div className="mt-3 pt-3 border-t border-line space-y-1.5 text-[13px] leading-[18px] text-ink-muted">
-          <div
-            className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
-            title={formatFullDateTime(selectedIdea.capturedAt)}
-          >
-            <span className="font-mono">{formatCapturedTime(selectedIdea.capturedAt)}</span>
+        <div className="mt-3 pt-3 border-t border-line space-y-2 text-[13px] leading-[18px] text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="font-mono" title={formatFullDateTime(selectedIdea.capturedAt)}>
+              {formatCapturedTime(selectedIdea.capturedAt)}
+            </span>
             <span aria-hidden="true">·</span>
             <span>{selectedIdea.source === 'voice' ? 'Suara' : 'Teks'}</span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setShowLocationDetails((v) => !v)}
+              aria-expanded={showLocationDetails}
+              className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition-colors cursor-pointer ${
+                selectedIdea.placeLabel || (selectedIdea.lat !== null && selectedIdea.lng !== null)
+                  ? 'text-brand-text hover:bg-tint font-medium'
+                  : 'text-ink-muted hover:bg-subtle'
+              }`}
+              title="Lihat atau ubah detail lokasi"
+            >
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[140px] sm:max-w-[200px]">
+                {formatShortPlace(selectedIdea.placeLabel, selectedIdea.lat, selectedIdea.lng) ??
+                  'Tambah lokasi'}
+              </span>
+            </button>
           </div>
 
-          {/* Location Display / Manual Label Editor */}
-          <div>
-            {isEditingPlace ? (
-              <div className="space-y-1.5 pt-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={draftPlace}
-                    onChange={(e) => setDraftPlace(e.target.value)}
-                    placeholder="Nama tempat (mis. Kafe Sudut, Kereta)"
-                    className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-lg border border-line-strong bg-canvas text-xs text-ink focus:outline-none focus:border-brand"
-                  />
+          {/* Expandable Location Details / Manual Label Editor */}
+          {(showLocationDetails || isEditingPlace) && (
+            <div className="rounded-xl bg-canvas/70 border border-line px-3 py-2.5 space-y-1.5 text-xs">
+              {isEditingPlace ? (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={draftPlace}
+                      onChange={(e) => setDraftPlace(e.target.value)}
+                      placeholder="Nama tempat (mis. Kafe Sudut, Kereta)"
+                      className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-lg border border-line-strong bg-surface text-xs text-ink focus:outline-none focus:border-brand"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSavePlace()}
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-brand text-brand-fg cursor-pointer"
+                      aria-label="Simpan nama tempat"
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingPlace(false)}
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subtle text-ink-muted cursor-pointer"
+                      aria-label="Batal ubah tempat"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {selectedIdea.lat !== null && selectedIdea.lng !== null && (
+                    <p className="font-mono text-[11px] text-ink-muted">
+                      Koordinat: {formatCoords(selectedIdea.lat, selectedIdea.lng)}
+                      {selectedIdea.accuracyM ? ` (±${selectedIdea.accuracyM}m)` : ''}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-medium text-ink break-words">
+                      {selectedIdea.placeLabel
+                        ? selectedIdea.placeLabel
+                        : selectedIdea.lat !== null && selectedIdea.lng !== null
+                          ? 'Koordinat tercatat (belum ada nama tempat)'
+                          : 'Belum ada lokasi'}
+                    </p>
+                    {selectedIdea.lat !== null && selectedIdea.lng !== null && (
+                      <p className="font-mono text-[11px] text-ink-muted">
+                        {formatCoords(selectedIdea.lat, selectedIdea.lng)}
+                        {selectedIdea.accuracyM ? ` · ±${selectedIdea.accuracyM}m` : ''}
+                      </p>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void handleSavePlace()}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-brand text-brand-fg cursor-pointer"
-                    aria-label="Simpan nama tempat"
+                    onClick={() => setIsEditingPlace(true)}
+                    className="text-brand-text hover:underline font-medium shrink-0 cursor-pointer py-0.5"
                   >
-                    <Check className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingPlace(false)}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subtle text-ink-muted cursor-pointer"
-                    aria-label="Batal ubah tempat"
-                  >
-                    <X className="w-4 h-4" />
+                    {selectedIdea.placeLabel ? 'Ubah tempat' : 'Beri nama'}
                   </button>
                 </div>
-                {selectedIdea.lat !== null && selectedIdea.lng !== null && (
-                  <p className="font-mono text-[11px] text-ink-muted">
-                    Koordinat: {formatCoords(selectedIdea.lat, selectedIdea.lng)}
-                    {selectedIdea.accuracyM ? ` (±${selectedIdea.accuracyM}m)` : ''}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {selectedIdea.placeLabel
-                    ? selectedIdea.placeLabel
-                    : selectedIdea.lat !== null && selectedIdea.lng !== null
-                      ? formatCoords(selectedIdea.lat, selectedIdea.lng)
-                      : 'Tanpa lokasi'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingPlace(true)}
-                  className="text-brand-text hover:underline font-medium cursor-pointer py-0.5"
-                >
-                  {selectedIdea.placeLabel ? 'Ubah' : 'Beri nama'}
-                </button>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* Actions Row */}
-          <div className="pt-1.5 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
@@ -346,7 +372,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
                 <span>Sunting</span>
               </button>
 
-              {!selectedIdea.aiSummary && (
+              {isRootIdea && !selectedIdea.aiSummary && (
                 <button
                   type="button"
                   disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}

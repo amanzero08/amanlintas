@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
-import { formatCapturedTime, formatCoords } from '../lib/ideaTree';
+import { formatCapturedTime, formatShortPlace } from '../lib/ideaTree';
 import type { Idea } from '../types/idea';
 
 interface IdeaCardProps {
@@ -18,9 +18,7 @@ export const IdeaCard: React.FC<IdeaCardProps> = ({
   isSelected = false,
   onSelect,
 }) => {
-  const locationText =
-    idea.placeLabel ??
-    (idea.lat !== null && idea.lng !== null ? formatCoords(idea.lat, idea.lng) : null);
+  const locationText = formatShortPlace(idea.placeLabel, idea.lat, idea.lng);
 
   return (
     <button

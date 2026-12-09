@@ -127,6 +127,27 @@ export function formatCoords(lat: number, lng: number): string {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
+export function formatShortPlace(
+  placeLabel: string | null,
+  lat: number | null,
+  lng: number | null
+): string | null {
+  if (placeLabel && placeLabel.trim()) {
+    const parts = placeLabel
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const last = parts[parts.length - 1] ?? placeLabel.trim();
+    return last
+      .replace(/^Daerah Khusus Ibukota Jakarta$/i, 'Jakarta')
+      .replace(/^Kota\s+/i, '');
+  }
+  if (lat !== null && lng !== null) {
+    return 'Lokasi tercatat';
+  }
+  return null;
+}
+
 export function getIdeaActivityInfo(
   ideas: Idea[],
   ideaId: string
