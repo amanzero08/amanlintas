@@ -1,4 +1,4 @@
-import type { AppSettings, Idea, IdeaSummary } from '../types/idea';
+import type { AppSettings, AvatarTone, Idea, IdeaSummary } from '../types/idea';
 import { supabase } from './supabase';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,6 +24,7 @@ interface UserSettingsRow {
   gps_enabled: boolean;
   reverse_geocode_enabled: boolean;
   theme: AppSettings['theme'];
+  avatar_tone?: AvatarTone | null;
 }
 
 function rowToIdea(row: IdeaRow): Idea {
@@ -188,15 +189,36 @@ export async function deleteCloudIdeaCascade(userId: string, ids: string[]): Pro
   return !error;
 }
 
+const VALID_AVATAR_TONES: AvatarTone[] = ['indigo', 'mint', 'slate', 'subtle', 'success'];
+
 export async function fetchCloudSettings(userId: string): Promise<AppSettings | null> {
   if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return null;
   const { data, error } = await supabase
     .from('user_settings')
-    .select('user_id, gps_enabled, reverse_geocode_enabled, theme')
+    .select('user_id, gps_enabled, reverse_geocode_enabled, theme, avatar_tone')
     .eq('user_id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) {
+    // Fallback if avatar_tone column has not been added yet
+    const { data: legacyData, error: legacyErr } = await supabase
+      .from('user_settings')
+      .select('user_id, gps_enabled, reverse_geocode_enabled, theme')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (legacyErr || !legacyData) return null;
+    const legacyRow = legacyData as UserSettingsRow;
+    return {
+      gpsEnabled: Boolean(legacyRow.gps_enabled),
+      reverseGeocodeEnabled: Boolean(legacyRow.reverse_geocode_enabled),
+      theme:
+        legacyRow.theme === 'light' || legacyRow.theme === 'dark' || legacyRow.theme === 'system'
+          ? legacyRow.theme
+          : 'system',
+    };
+  }
+
+  if (!data) return null;
   const row = data as UserSettingsRow;
   return {
     gpsEnabled: Boolean(row.gps_enabled),
@@ -205,6 +227,8 @@ export async function fetchCloudSettings(userId: string): Promise<AppSettings | 
       row.theme === 'light' || row.theme === 'dark' || row.theme === 'system'
         ? row.theme
         : 'system',
+    avatarTone:
+      row.avatar_tone && VALID_AVATAR_TONES.includes(row.avatar_tone) ? row.avatar_tone : 'indigo',
   };
 }
 
@@ -216,10 +240,24 @@ export async function upsertCloudSettings(userId: string, settings: AppSettings)
       gps_enabled: settings.gpsEnabled,
       reverse_geocode_enabled: settings.reverseGeocodeEnabled,
       theme: settings.theme,
+      avatar_tone: settings.avatarTone ?? 'indigo',
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'user_id' }
   );
-  return !error;
+  if (error) {
+    const { error: legacyErr } = await supabase.from('user_settings').upsert(
+      {
+        user_id: userId,
+        gps_enabled: settings.gpsEnabled,
+        reverse_geocode_enabled: settings.reverseGeocodeEnabled,
+        theme: settings.theme,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+    return !legacyErr;
+  }
+  return true;
 }
 

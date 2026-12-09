@@ -19,6 +19,7 @@ import { IdeaCard } from './components/IdeaCard';
 import { IdeaDetailTree } from './components/IdeaDetailTree';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsAndPrivacy } from './components/SettingsAndPrivacy';
+import { UserAvatar } from './components/UserAvatar';
 import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -183,7 +184,10 @@ export default function App() {
 
     void syncUserWorkspace();
 
-    return () => {
+    const userAvatarUrl =
+    typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+
+  return () => {
       active = false;
     };
   }, [user?.id, isOnline]);
@@ -503,6 +507,9 @@ export default function App() {
     );
   }
 
+  const userAvatarUrl =
+    typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
       {/* Sticky Top Header (58px height, adheres to 3-zone contract & 15% mobile cap) */}
@@ -530,7 +537,10 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-7" aria-label="Navigasi utama">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
-              return (
+              const userAvatarUrl =
+    typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+
+  return (
                 <button
                   key={item.id}
                   type="button"
@@ -573,15 +583,12 @@ export default function App() {
               aria-label={user.email ? `Akun ${user.email}` : 'Buka pengaturan akun'}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl hover:bg-subtle transition-colors cursor-pointer"
             >
-              <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center font-display text-xs font-bold border transition-colors ${
-                  activeTab === 'settings'
-                    ? 'bg-brand text-brand-fg border-brand'
-                    : 'bg-subtle text-ink border-line'
-                }`}
-              >
-                {(user.email?.trim().charAt(0) || 'A').toUpperCase()}
-              </span>
+              <UserAvatar
+                email={user.email ?? null}
+                avatarUrl={userAvatarUrl}
+                tone={settings.avatarTone ?? 'indigo'}
+                isActive={activeTab === 'settings'}
+              />
             </button>
           </div>
         </div>
@@ -606,6 +613,7 @@ export default function App() {
               settings={settings}
               ideas={ideas}
               userEmail={user.email ?? null}
+              avatarUrl={userAvatarUrl}
               aiQuota={aiQuota}
               onSignOut={handleSignOut}
               onUpdateSettings={handleUpdateSettings}

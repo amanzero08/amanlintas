@@ -1,4 +1,4 @@
-import type { AppSettings, Idea } from '../types/idea';
+import type { AppSettings, AvatarTone, Idea } from '../types/idea';
 import { buildSeedIdeas } from './seedIdeas';
 
 const DB_NAME = 'amanlintas_db';
@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gpsEnabled: true,
   reverseGeocodeEnabled: true,
   theme: 'system',
+  avatarTone: 'indigo',
 };
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -238,6 +239,8 @@ export async function importIdeas(rawItems: unknown[]): Promise<number> {
   return validIdeas.length;
 }
 
+const VALID_AVATAR_TONES: AvatarTone[] = ['indigo', 'mint', 'slate', 'subtle', 'success'];
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -251,6 +254,10 @@ export function loadSettings(): AppSettings {
         parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system'
           ? parsed.theme
           : 'system',
+      avatarTone:
+        parsed.avatarTone && VALID_AVATAR_TONES.includes(parsed.avatarTone)
+          ? parsed.avatarTone
+          : 'indigo',
     };
   } catch {
     return DEFAULT_SETTINGS;

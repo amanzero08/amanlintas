@@ -22,11 +22,13 @@ import {
 import type { AiQuotaInfo, AppSettings, Idea, ThemePreference } from '../types/idea';
 import { BrandMark, BrandWordmark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AVATAR_TONE_OPTIONS, UserAvatar } from './UserAvatar';
 
 interface SettingsAndPrivacyProps {
   settings: AppSettings;
   ideas: Idea[];
   userEmail: string | null;
+  avatarUrl?: string | null;
   aiQuota: AiQuotaInfo | null;
   onSignOut: () => Promise<void>;
   onUpdateSettings: (next: AppSettings) => void;
@@ -38,6 +40,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   settings,
   ideas,
   userEmail,
+  avatarUrl,
   aiQuota,
   onSignOut,
   onUpdateSettings,
@@ -144,18 +147,26 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
       {/* Account & AI Quota */}
       <section className="rounded-2xl bg-surface border border-line p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="font-display text-base font-bold text-ink">Akun</h2>
-              {aiQuota && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-semibold bg-tint text-accent-text border border-line">
-                  {aiQuota.plan === 'pro' ? 'Paket Pro' : 'Paket Gratis'}
-                </span>
-              )}
+          <div className="flex items-center gap-3 min-w-0">
+            <UserAvatar
+              email={userEmail}
+              avatarUrl={avatarUrl}
+              tone={settings.avatarTone ?? 'indigo'}
+              size="md"
+            />
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-bold text-ink">Akun</h2>
+                {aiQuota && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-pill text-[11px] font-semibold bg-tint text-accent-text border border-line">
+                    {aiQuota.plan === 'pro' ? 'Paket Pro' : 'Paket Gratis'}
+                  </span>
+                )}
+              </div>
+              <p className="text-[13px] leading-[18px] text-ink-muted truncate">
+                {userEmail ?? 'Terhubung dengan Supabase Auth'}
+              </p>
             </div>
-            <p className="text-[13px] leading-[18px] text-ink-muted truncate">
-              {userEmail ?? 'Terhubung dengan Supabase Auth'}
-            </p>
           </div>
           <button
             type="button"
@@ -166,6 +177,33 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
             <span>Keluar</span>
           </button>
         </div>
+
+        {!avatarUrl && (
+          <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[13px] leading-[18px] text-ink-soft">Warna avatar inisial</span>
+            <div className="flex items-center gap-2" role="radiogroup" aria-label="Pilih warna avatar">
+              {AVATAR_TONE_OPTIONS.map((opt) => {
+                const selected = (settings.avatarTone ?? 'indigo') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={opt.label}
+                    title={opt.label}
+                    onClick={() => onUpdateSettings({ ...settings, avatarTone: opt.id })}
+                    className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${opt.className} ${
+                      selected
+                        ? 'ring-2 ring-brand ring-offset-2 ring-offset-surface scale-110'
+                        : 'opacity-80 hover:opacity-100'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {aiQuota && (
           <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-[13px] leading-[18px]">

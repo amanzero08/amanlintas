@@ -23,10 +23,13 @@ export interface Idea {
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
+export type AvatarTone = 'indigo' | 'mint' | 'slate' | 'subtle' | 'success';
+
 export interface AppSettings {
   gpsEnabled: boolean;
   reverseGeocodeEnabled: boolean;
   theme: ThemePreference;
+  avatarTone?: AvatarTone;
 }
 
 export interface GeoFix {
