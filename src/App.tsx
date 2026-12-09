@@ -56,8 +56,7 @@ import {
 import type { AiQuotaInfo, AppSettings, GeoFix, Idea, IdeaSource } from './types/idea';
 
 type ActiveTab = 'capture' | 'explore' | 'settings';
-type SourceFilter = 'all' | 'text' | 'voice' | 'branched';
-type ExploreSortOrder = 'newest' | 'edited';
+type ExploreFilter = 'all' | 'branched' | 'edited';
 
 export default function App() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -66,8 +65,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('capture');
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
-  const [exploreSort, setExploreSort] = useState<ExploreSortOrder>('newest');
+  const [exploreFilter, setExploreFilter] = useState<ExploreFilter>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollFab, setShowScrollFab] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
@@ -467,14 +465,16 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
     return ideas
       .filter((item) => {
-        if (!q && item.parentId !== null && sourceFilter !== 'branched') {
+        if (!q && item.parentId !== null) {
           return false;
         }
-        if (sourceFilter === 'text' && item.source !== 'text') return false;
-        if (sourceFilter === 'voice' && item.source !== 'voice') return false;
-        if (sourceFilter === 'branched') {
+        if (exploreFilter === 'branched') {
           if (item.parentId !== null) return false;
           if (countAllDescendants(ideas, item.id) === 0) return false;
+        }
+        if (exploreFilter === 'edited') {
+          if (item.parentId !== null) return false;
+          if (!activityMap.get(item.id)?.wasEdited) return false;
         }
         if (q) {
           const matchContent = item.content.toLowerCase().includes(q);
@@ -484,14 +484,11 @@ export default function App() {
         return true;
       })
       .sort((a, b) => {
-        if (exploreSort === 'edited') {
-          const actA = activityMap.get(a.id)?.lastActivityMs ?? Date.parse(a.capturedAt);
-          const actB = activityMap.get(b.id)?.lastActivityMs ?? Date.parse(b.capturedAt);
-          return actB - actA;
-        }
-        return new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime();
+        const actA = activityMap.get(a.id)?.lastActivityMs ?? Date.parse(a.capturedAt);
+        const actB = activityMap.get(b.id)?.lastActivityMs ?? Date.parse(b.capturedAt);
+        return actB - actA;
       });
-  }, [activityMap, exploreSort, ideas, searchQuery, sourceFilter]);
+  }, [activityMap, exploreFilter, ideas, searchQuery]);
 
   const selectedIdea = useMemo(
     () => ideas.find((item) => item.id === selectedIdeaId) ?? null,
@@ -749,64 +746,31 @@ export default function App() {
                   {/* Interactive Filter Tabs */}
                   <div
                     role="tablist"
-                    aria-label="Filter jenis ide"
-                    className="flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line overflow-x-auto"
+                    aria-label="Filter catatan"
+                    className="flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line"
                   >
                     {(
                       [
                         { key: 'all', label: 'Semua' },
-                        { key: 'text', label: 'Teks' },
-                        { key: 'voice', label: 'Suara' },
                         { key: 'branched', label: 'Bercabang' },
-                      ] as { key: SourceFilter; label: string }[]
+                        { key: 'edited', label: 'Diperbarui' },
+                      ] as { key: ExploreFilter; label: string }[]
                     ).map((tab) => (
                       <button
                         key={tab.key}
                         role="tab"
-                        aria-selected={sourceFilter === tab.key}
+                        aria-selected={exploreFilter === tab.key}
                         type="button"
-                        onClick={() => setSourceFilter(tab.key)}
-                        className={`flex-1 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${sourceFilter === tab.key
+                        onClick={() => setExploreFilter(tab.key)}
+                        className={`flex-1 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                          exploreFilter === tab.key
                             ? 'bg-surface text-ink shadow-xs'
                             : 'text-ink-muted hover:text-ink'
-                          }`}
+                        }`}
                       >
                         {tab.label}
                       </button>
                     ))}
-                  </div>
-
-                  {/* Sort Order Bar */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-ink-muted font-mono">
-                      {filteredExploreIdeas.length} catatan
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Urutkan catatan"
-                      className="inline-flex items-center gap-1 p-0.5 rounded-pill bg-subtle border border-line"
-                    >
-                      {(
-                        [
-                          { key: 'newest', label: 'Terbaru' },
-                          { key: 'edited', label: 'Terakhir disunting' },
-                        ] as { key: ExploreSortOrder; label: string }[]
-                      ).map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          aria-pressed={exploreSort === opt.key}
-                          onClick={() => setExploreSort(opt.key)}
-                          className={`min-h-[32px] px-3 rounded-pill text-[11px] font-medium transition-colors cursor-pointer ${
-                            exploreSort === opt.key
-                              ? 'bg-surface text-ink shadow-xs'
-                              : 'text-ink-muted hover:text-ink'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
                   </div>
 
                   {isLoading ? (
