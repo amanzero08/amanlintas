@@ -1,0 +1,6 @@
+{
+  "name": "Amanlintas",
+  "description": "Tangkap ide yang terlintas lewat teks atau suara, lengkap dengan waktu dan lokasi, lalu kembangkan menjadi cabang pemikiran.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

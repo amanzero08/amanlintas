@@ -1,0 +1,128 @@
+import type { Idea, IdeaSource } from '../types/idea';
+
+export function formatCapturedTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfDate) / (1000 * 60 * 60 * 24));
+
+  const timeStr = date.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  if (diffDays === 0) {
+    return `Hari ini, ${timeStr}`;
+  }
+  if (diffDays === 1) {
+    return `Kemarin, ${timeStr}`;
+  }
+
+  const dateStr = date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
+export function formatFullDateTime(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export function getAncestors(ideas: Idea[], ideaId: string): Idea[] {
+  const byId = new Map(ideas.map((item) => [item.id, item]));
+  const chain: Idea[] = [];
+  let current = byId.get(ideaId);
+  const visited = new Set<string>();
+
+  while (current?.parentId && !visited.has(current.parentId)) {
+    visited.add(current.parentId);
+    const parent = byId.get(current.parentId);
+    if (!parent) break;
+    chain.unshift(parent);
+    current = parent;
+  }
+
+  return chain;
+}
+
+export function getDirectChildren(ideas: Idea[], parentId: string): Idea[] {
+  return ideas
+    .filter((item) => item.parentId === parentId)
+    .sort((a, b) => new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime());
+}
+
+export function countAllDescendants(ideas: Idea[], rootId: string): number {
+  const childrenMap = new Map<string, string[]>();
+  for (const idea of ideas) {
+    if (idea.parentId) {
+      const list = childrenMap.get(idea.parentId) ?? [];
+      list.push(idea.id);
+      childrenMap.set(idea.parentId, list);
+    }
+  }
+
+  let count = 0;
+  const stack = [...(childrenMap.get(rootId) ?? [])];
+  const visited = new Set<string>([rootId]);
+
+  while (stack.length > 0) {
+    const nextId = stack.pop()!;
+    if (visited.has(nextId)) continue;
+    visited.add(nextId);
+    count++;
+    const nested = childrenMap.get(nextId);
+    if (nested) {
+      stack.push(...nested);
+    }
+  }
+
+  return count;
+}
+
+export interface FlattenedBranch {
+  depth: number;
+  content: string;
+  source: IdeaSource;
+}
+
+export function flattenDescendantsForSummary(ideas: Idea[], rootId: string): FlattenedBranch[] {
+  const result: FlattenedBranch[] = [];
+  const visited = new Set<string>([rootId]);
+
+  function walk(parentId: string, depth: number) {
+    const children = getDirectChildren(ideas, parentId);
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      result.push({
+        depth,
+        content: child.content,
+        source: child.source,
+      });
+      walk(child.id, depth + 1);
+    }
+  }
+
+  walk(rootId, 1);
+  return result;
+}
+
+export function formatCoords(lat: number, lng: number): string {
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}

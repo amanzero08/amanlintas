@@ -1,0 +1,537 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  GitBranch,
+  MapPin,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  FileText,
+  RefreshCw,
+  Loader2,
+} from 'lucide-react';
+import type { GeoStatus } from '../hooks/useGeolocation';
+import {
+  countAllDescendants,
+  formatCapturedTime,
+  formatCoords,
+  formatFullDateTime,
+  getAncestors,
+  getDirectChildren,
+} from '../lib/ideaTree';
+import type { AiQuotaInfo, Idea, IdeaSource } from '../types/idea';
+import { CaptureComposer } from './CaptureComposer';
+
+interface IdeaDetailTreeProps {
+  ideas: Idea[];
+  selectedIdea: Idea;
+  isOnline: boolean;
+  aiQuota: AiQuotaInfo | null;
+  gpsEnabled: boolean;
+  geoStatus: GeoStatus;
+  onWarmLocation: () => void;
+  onSelectIdea: (id: string) => void;
+  onBack?: () => void;
+  onAddChildIdea: (parentId: string, payload: { content: string; source: IdeaSource }) => Promise<void>;
+  onUpdateContent: (id: string, content: string) => Promise<void>;
+  onUpdatePlaceLabel: (id: string, placeLabel: string | null) => Promise<void>;
+  onDeleteCascade: (id: string) => Promise<void>;
+  onSummarizeIdea: (id: string) => Promise<void>;
+  onClearSummary: (id: string) => Promise<void>;
+}
+
+interface TreeBranchProps {
+  node: Idea;
+  ideas: Idea[];
+  depth: number;
+  onSelectIdea: (id: string) => void;
+}
+
+const TreeBranchNode: React.FC<TreeBranchProps> = ({ node, ideas, depth, onSelectIdea }) => {
+  const children = getDirectChildren(ideas, node.id);
+  const [expanded, setExpanded] = useState(true);
+  const locationText =
+    node.placeLabel ??
+    (node.lat !== null && node.lng !== null ? formatCoords(node.lat, node.lng) : null);
+
+  return (
+    <div className={depth > 0 ? 'pl-4 ml-2 border-l border-line' : ''}>
+      <div className="py-2">
+        <div className="rounded-xl bg-surface border border-line p-3.5 transition-colors hover:border-line-strong">
+          <div className="flex items-start gap-2">
+            {children.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                className="min-h-[36px] min-w-[36px] -ml-1 -mt-1 flex items-center justify-center rounded-lg text-ink-muted hover:bg-subtle cursor-pointer shrink-0"
+                aria-label={expanded ? 'Tutup cabang' : 'Buka cabang'}
+              >
+                {expanded ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronRight className="w-4 h-4" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectIdea(node.id)}
+              className="flex-1 text-left cursor-pointer min-h-[36px]"
+            >
+              <p className="text-sm sm:text-[15px] leading-relaxed text-ink whitespace-pre-wrap break-words">
+                {node.content}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                <span className="font-mono">{formatCapturedTime(node.capturedAt)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{node.source === 'voice' ? 'Suara' : 'Teks'}</span>
+                {locationText && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{locationText}</span>
+                  </>
+                )}
+                {children.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-brand-text font-medium">
+                      {children.length} cabang
+                    </span>
+                  </>
+                )}
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {expanded && children.length > 0 && (
+        <div className="space-y-0.5">
+          {children.map((child) => (
+            <TreeBranchNode
+              key={child.id}
+              node={child}
+              ideas={ideas}
+              depth={depth + 1}
+              onSelectIdea={onSelectIdea}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
+  ideas,
+  selectedIdea,
+  isOnline,
+  aiQuota,
+  gpsEnabled,
+  geoStatus,
+  onWarmLocation,
+  onSelectIdea,
+  onBack,
+  onAddChildIdea,
+  onUpdateContent,
+  onUpdatePlaceLabel,
+  onDeleteCascade,
+  onSummarizeIdea,
+  onClearSummary,
+}) => {
+  const [isEditingContent, setIsEditingContent] = useState(false);
+  const [draftContent, setDraftContent] = useState(selectedIdea.content);
+  const [isEditingPlace, setIsEditingPlace] = useState(false);
+  const [draftPlace, setDraftPlace] = useState(selectedIdea.placeLabel ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
+  const ancestors = getAncestors(ideas, selectedIdea.id);
+  const directChildren = getDirectChildren(ideas, selectedIdea.id);
+  const totalDescendants = countAllDescendants(ideas, selectedIdea.id);
+
+  React.useEffect(() => {
+    setIsEditingContent(false);
+    setDraftContent(selectedIdea.content);
+    setIsEditingPlace(false);
+    setDraftPlace(selectedIdea.placeLabel ?? '');
+    setConfirmDelete(false);
+    setSummaryError(null);
+  }, [selectedIdea.id, selectedIdea.content, selectedIdea.placeLabel]);
+
+  const handleSaveContent = async () => {
+    const trimmed = draftContent.trim();
+    if (!trimmed) return;
+    await onUpdateContent(selectedIdea.id, trimmed);
+    setIsEditingContent(false);
+  };
+
+  const handleSavePlace = async () => {
+    const trimmed = draftPlace.trim();
+    await onUpdatePlaceLabel(selectedIdea.id, trimmed || null);
+    setIsEditingPlace(false);
+  };
+
+  const handleTriggerSummary = async () => {
+    if (!isOnline || isSummarizing) return;
+    setIsSummarizing(true);
+    setSummaryError(null);
+    try {
+      await onSummarizeIdea(selectedIdea.id);
+    } catch (err: unknown) {
+      setSummaryError(
+        err instanceof Error ? err.message : 'Gagal membuat ringkasan ide.'
+      );
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Top Bar & Ancestor Breadcrumbs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 -ml-2 rounded-xl text-sm font-medium text-brand-text hover:bg-subtle transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Kembali</span>
+          </button>
+        )}
+
+        {ancestors.length > 0 && (
+          <nav aria-label="Jalur pemikiran" className="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
+            {ancestors.map((anc) => (
+              <React.Fragment key={anc.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectIdea(anc.id)}
+                  className="min-h-[36px] px-1.5 rounded-lg hover:text-brand-text hover:underline truncate max-w-[140px] cursor-pointer"
+                  title={anc.content}
+                >
+                  {anc.content}
+                </button>
+                <span aria-hidden="true">/</span>
+              </React.Fragment>
+            ))}
+            <span className="font-medium text-ink px-1">
+              Saat ini
+            </span>
+          </nav>
+        )}
+      </div>
+
+      {/* Main Focused Idea Card */}
+      <article className="rounded-2xl bg-surface border border-line p-5">
+        {isEditingContent ? (
+          <div className="space-y-3">
+            <textarea
+              rows={4}
+              value={draftContent}
+              onChange={(e) => setDraftContent(e.target.value)}
+              className="w-full rounded-xl border border-line-strong bg-canvas p-3 text-base leading-relaxed text-ink focus:outline-none focus:border-brand"
+            />
+            <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftContent(selectedIdea.content);
+                    setIsEditingContent(false);
+                  }}
+                  className="min-h-[44px] px-4 rounded-pill border border-line-strong text-sm font-medium text-ink-muted hover:bg-subtle cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveContent()}
+                  className="min-h-[44px] px-5 rounded-pill bg-brand hover:bg-brand-hover text-brand-fg text-sm font-semibold cursor-pointer"
+                >
+                  Simpan perubahan
+                </button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-[17px] sm:text-lg leading-relaxed text-ink whitespace-pre-wrap break-words">
+            {selectedIdea.content}
+          </p>
+        )}
+
+        {/* Unboxed Metadata */}
+        <div className="mt-4 pt-4 border-t border-line space-y-2.5 text-[13px] leading-[18px] text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono">{formatFullDateTime(selectedIdea.capturedAt)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Dicatat lewat {selectedIdea.source === 'voice' ? 'suara' : 'teks'}</span>
+          </div>
+
+          {/* Location Display / Manual Label Editor */}
+          <div className="flex flex-wrap items-center gap-2">
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            {isEditingPlace ? (
+              <div className="flex flex-wrap items-center gap-1.5 flex-1">
+                <input
+                  type="text"
+                  value={draftPlace}
+                  onChange={(e) => setDraftPlace(e.target.value)}
+                  placeholder="Nama tempat (mis. Kafe Sudut, Kereta)"
+                  className="flex-1 min-w-[180px] min-h-[38px] px-3 rounded-lg border border-line-strong bg-canvas text-xs text-ink focus:outline-none focus:border-brand"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSavePlace()}
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-brand text-brand-fg cursor-pointer"
+                  aria-label="Simpan nama tempat"
+                >
+                  <Check className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingPlace(false)}
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subtle text-ink-muted cursor-pointer"
+                  aria-label="Batal ubah tempat"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  {selectedIdea.placeLabel
+                    ? selectedIdea.placeLabel
+                    : selectedIdea.lat !== null && selectedIdea.lng !== null
+                      ? 'Koordinat tercatat'
+                      : 'Tanpa lokasi'}
+                </span>
+                {selectedIdea.lat !== null && selectedIdea.lng !== null && (
+                  <span className="font-mono text-[11px] text-ink-muted">
+                    ({formatCoords(selectedIdea.lat, selectedIdea.lng)}
+                    {selectedIdea.accuracyM ? ` · ±${selectedIdea.accuracyM}m` : ''})
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsEditingPlace(true)}
+                  className="text-brand-text hover:underline font-medium cursor-pointer py-1 px-1"
+                >
+                  {selectedIdea.placeLabel ? 'Ubah tempat' : 'Beri nama tempat'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Actions Row */}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsEditingContent((v) => !v)}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 -ml-2 rounded-xl text-xs font-medium text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Sunting teks</span>
+              </button>
+
+              {!selectedIdea.aiSummary && (
+                <button
+                  type="button"
+                  disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
+                  onClick={() => void handleTriggerSummary()}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-brand-text hover:bg-tint disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  {isSummarizing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileText className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isSummarizing ? 'Merangkum…' : 'Rangkum ide'}</span>
+                </button>
+              )}
+            </div>
+
+            {confirmDelete ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-danger">
+                  {totalDescendants > 0
+                    ? `Hapus beserta ${totalDescendants} pemikiran?`
+                    : 'Hapus ide ini?'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void onDeleteCascade(selectedIdea.id)}
+                  className="min-h-[40px] px-4 rounded-pill bg-danger text-danger-fg text-xs font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  Ya, hapus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="min-h-[40px] px-4 rounded-pill border border-line-strong bg-surface text-xs font-medium text-ink-soft cursor-pointer"
+                >
+                  Batal
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-medium text-danger hover:bg-danger-bg transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus</span>
+              </button>
+            )}
+          </div>
+
+          {!isOnline && !selectedIdea.aiSummary && (
+            <p className="text-[11px] text-ink-muted">
+              Ringkasan AI memerlukan koneksi internet.
+            </p>
+          )}
+
+          {isOnline && aiQuota && (
+            <p className="text-[11px] text-ink-muted font-mono">
+              Kuota AI bulan ini: {aiQuota.used}/{aiQuota.limit} ({aiQuota.plan === 'pro' ? 'Pro' : 'Gratis'})
+            </p>
+          )}
+
+          {summaryError && (
+            <p className="text-xs text-danger leading-relaxed">
+              {summaryError}
+            </p>
+          )}
+        </div>
+      </article>
+
+      {/* AI Summary Section (persisted locally once generated) */}
+      {selectedIdea.aiSummary && (
+        <section
+          aria-labelledby="ai-summary-heading"
+          className="rounded-2xl bg-tint border border-line-strong p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3
+              id="ai-summary-heading"
+              className="font-display text-sm font-bold text-brand-text flex items-center gap-2"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Ringkasan gagasan</span>
+            </h3>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!isOnline || isSummarizing || (aiQuota !== null && aiQuota.remaining <= 0)}
+                onClick={() => void handleTriggerSummary()}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-brand-text hover:bg-surface/70 disabled:opacity-45 cursor-pointer"
+              >
+                {isSummarizing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>{isSummarizing ? 'Memperbarui…' : 'Perbarui'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void onClearSummary(selectedIdea.id)}
+                className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium text-ink-muted hover:bg-surface/70 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+
+          <p className="text-sm leading-relaxed text-ink">
+            {selectedIdea.aiSummary.ringkasan}
+          </p>
+
+          {selectedIdea.aiSummary.poinKunci.length > 0 && (
+            <ul className="space-y-1.5 text-sm text-ink-soft pl-4 list-disc">
+              {selectedIdea.aiSummary.poinKunci.map((point, idx) => (
+                <li key={idx} className="leading-relaxed">
+                  {point}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {selectedIdea.aiSummary.langkahBerikutnya && (
+            <p className="pt-2 border-t border-line text-xs sm:text-sm text-ink-soft leading-relaxed">
+              <span className="font-semibold text-brand-text">
+                Langkah berikut:
+              </span>{' '}
+              {selectedIdea.aiSummary.langkahBerikutnya}
+            </p>
+          )}
+
+          <p className="text-[11px] text-ink-muted font-mono">
+            Dirangkum {formatCapturedTime(selectedIdea.aiSummary.generatedAt)} · Tersimpan lokal
+          </p>
+        </section>
+      )}
+
+      {/* Branch / Child Thought Composer */}
+      <section aria-labelledby="branch-composer-heading" className="space-y-2.5">
+        <h3
+          id="branch-composer-heading"
+          className="font-display text-sm font-bold text-ink flex items-center gap-2"
+        >
+          <GitBranch className="w-4 h-4 text-brand-text" />
+          <span>Tambah pemikiran turunan</span>
+        </h3>
+        <CaptureComposer
+          compact
+          placeholder="Tulis pertanyaan, pertimbangan, atau kelanjutan ide ini…"
+          submitLabel="Tambah pemikiran"
+          gpsEnabled={gpsEnabled}
+          geoStatus={geoStatus}
+          onWarmLocation={onWarmLocation}
+          onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
+        />
+      </section>
+
+      {/* Thought Tree */}
+      <section aria-labelledby="thought-tree-heading" className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h3
+            id="thought-tree-heading"
+            className="font-display text-sm font-bold text-ink"
+          >
+            Pohon pemikiran
+          </h3>
+          <span className="text-xs text-ink-muted font-mono">
+            {totalDescendants} turunan
+          </span>
+        </div>
+
+        {directChildren.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line-strong p-6 text-center">
+            <p className="text-sm text-ink-muted">
+              Belum ada pemikiran turunan. Tambahkan cabang pertama di atas untuk mengembangkan gagasan ini.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {directChildren.map((child) => (
+              <TreeBranchNode
+                key={child.id}
+                node={child}
+                ideas={ideas}
+                depth={0}
+                onSelectIdea={onSelectIdea}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

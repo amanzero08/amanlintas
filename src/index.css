@@ -1,0 +1,146 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Amanlintas Opsi C · Garis Lintas — Light Mode Tokens (Es, Indigo, Mint, Slate) */
+  --al-bg-canvas: #F2F4FF;       /* Es */
+  --al-bg-surface: #FFFFFF;      /* Crisp card surface */
+  --al-bg-subtle: #E4E8FA;       /* Soft Es surface */
+  --al-bg-tint: #E5FBF3;         /* Soft Mint tint */
+
+  --al-border: #D5DBF5;
+  --al-border-strong: #B5BEE8;
+
+  --al-text-primary: #1B1D4F;    /* Indigo */
+  --al-text-secondary: #373B72;
+  --al-text-muted: #5A5F8F;      /* Slate */
+
+  /* Brand core colors & icon mark tokens */
+  --al-indigo: #1B1D4F;
+  --al-mint: #7BE0C3;
+  --al-mark-bg: var(--al-indigo);
+  --al-mark-fg: var(--al-mint);
+
+  /* Primary Indigo */
+  --al-brand: #1B1D4F;           /* Indigo Aman */
+  --al-brand-hover: #14163D;
+  --al-brand-fg: #F2F4FF;        /* Es */
+  --al-brand-text: #1B1D4F;      /* Indigo Aman */
+
+  /* Mint Lintas Accent (use on Indigo or as primary voice/highlight surface) */
+  --al-accent: #7BE0C3;          /* Mint Lintas */
+  --al-accent-hover: #63D5B5;
+  --al-accent-fg: #1B1D4F;       /* Indigo on Mint (10.0:1 contrast) */
+  --al-accent-text: #167A5B;     /* Sukses / deep mint for text on Es */
+
+  /* Semantic colors from Panduan Identitas Merek */
+  --al-success: #167A5B;
+  --al-warning: #8A5A00;
+  --al-danger: #C2394B;
+  --al-danger-fg: #FFFFFF;
+  --al-danger-bg: #FDF2F4;
+  --al-overlay: rgba(27, 29, 79, 0.55);
+}
+
+.dark {
+  /* Amanlintas Opsi C · Garis Lintas — Night Mode Tokens */
+  --al-bg-canvas: #111338;       /* Deep Indigo */
+  --al-bg-surface: #1B1D4F;      /* Indigo */
+  --al-bg-subtle: #242764;
+  --al-bg-tint: #192F4C;
+
+  --al-border: #2E3275;
+  --al-border-strong: #43488F;
+
+  --al-text-primary: #F2F4FF;    /* Es */
+  --al-text-secondary: #D4DAFA;
+  --al-text-muted: #9CA2D6;
+
+  --al-brand: #7BE0C3;           /* Mint */
+  --al-brand-hover: #92E8CF;
+  --al-brand-fg: #1B1D4F;        /* Indigo */
+  --al-brand-text: #7BE0C3;      /* Mint */
+
+  --al-accent: #7BE0C3;          /* Mint */
+  --al-accent-hover: #92E8CF;
+  --al-accent-fg: #1B1D4F;       /* Indigo */
+  --al-accent-text: #7BE0C3;     /* Mint */
+
+  --al-mark-bg: var(--al-mint);
+  --al-mark-fg: var(--al-indigo);
+
+  --al-danger: #F28B99;
+  --al-danger-fg: #1B1D4F;
+  --al-danger-bg: #2E1A2B;
+  --al-overlay: rgba(17, 19, 56, 0.72);
+  --al-success: #7BE0C3;
+  --al-warning: #F5C26B;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+
+  --color-canvas: var(--al-bg-canvas);
+  --color-surface: var(--al-bg-surface);
+  --color-subtle: var(--al-bg-subtle);
+  --color-tint: var(--al-bg-tint);
+
+  --color-line: var(--al-border);
+  --color-line-strong: var(--al-border-strong);
+
+  --color-ink: var(--al-text-primary);
+  --color-ink-soft: var(--al-text-secondary);
+  --color-ink-muted: var(--al-text-muted);
+
+  --color-brand: var(--al-brand);
+  --color-brand-hover: var(--al-brand-hover);
+  --color-brand-fg: var(--al-brand-fg);
+  --color-brand-text: var(--al-brand-text);
+
+  --color-accent: var(--al-accent);
+  --color-accent-hover: var(--al-accent-hover);
+  --color-accent-fg: var(--al-accent-fg);
+  --color-accent-text: var(--al-accent-text);
+
+  --color-success: var(--al-success);
+  --color-warning: var(--al-warning);
+  --color-danger: var(--al-danger);
+  --color-danger-fg: var(--al-danger-fg);
+  --color-danger-bg: var(--al-danger-bg);
+  --color-overlay: var(--al-overlay);
+
+  --radius-card: 20px;
+  --radius-pill: 26px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Safe area bottom padding helper for iOS standalone PWAs */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,361 @@
+import type { AppSettings, Idea } from '../types/idea';
+import { buildSeedIdeas } from './seedIdeas';
+
+const DB_NAME = 'amanlintas_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'ideas';
+const FALLBACK_KEY = 'amanlintas_ideas_fallback_v1';
+const SETTINGS_KEY = 'amanlintas_settings_v1';
+const THEME_KEY = 'amanlintas_theme';
+const SEED_FLAG_KEY = 'amanlintas_seeded_v1';
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  gpsEnabled: true,
+  reverseGeocodeEnabled: true,
+  theme: 'system',
+};
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        store.createIndex('parentId', 'parentId', { unique: false });
+        store.createIndex('capturedAt', 'capturedAt', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'));
+  });
+}
+
+function readFallbackIdeas(): Idea[] {
+  try {
+    const raw = localStorage.getItem(FALLBACK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeFallbackIdeas(ideas: Idea[]): void {
+  try {
+    localStorage.setItem(FALLBACK_KEY, JSON.stringify(ideas));
+  } catch {
+    // Ignore storage quota errors in fallback
+  }
+}
+
+export async function loadIdeas(): Promise<Idea[]> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<Idea[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const items = (req.result as Idea[]) ?? [];
+        items.sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
+        resolve(items);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    const items = readFallbackIdeas();
+    items.sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
+    return items;
+  }
+}
+
+export async function saveIdea(idea: Idea): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(idea);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    const current = readFallbackIdeas().filter((item) => item.id !== idea.id);
+    writeFallbackIdeas([idea, ...current]);
+  }
+}
+
+export async function updateIdeaFields(
+  id: string,
+  patch: Partial<Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary'>>
+): Promise<Idea | null> {
+  try {
+    const db = await openDatabase();
+    return await new Promise<Idea | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as Idea | undefined;
+        if (!existing) {
+          resolve(null);
+          return;
+        }
+        const updated: Idea = { ...existing, ...patch };
+        store.put(updated);
+        tx.oncomplete = () => resolve(updated);
+      };
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    const items = readFallbackIdeas();
+    let updatedItem: Idea | null = null;
+    const next = items.map((item) => {
+      if (item.id === id) {
+        updatedItem = { ...item, ...patch };
+        return updatedItem;
+      }
+      return item;
+    });
+    writeFallbackIdeas(next);
+    return updatedItem;
+  }
+}
+
+function collectDescendantIds(allIdeas: Idea[], rootId: string): Set<string> {
+  const toDelete = new Set<string>([rootId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const idea of allIdeas) {
+      if (idea.parentId && toDelete.has(idea.parentId) && !toDelete.has(idea.id)) {
+        toDelete.add(idea.id);
+        added = true;
+      }
+    }
+  }
+  return toDelete;
+}
+
+export async function deleteIdeaCascade(id: string): Promise<string[]> {
+  const allIdeas = await loadIdeas();
+  const toDelete = collectDescendantIds(allIdeas, id);
+  const deletedIds = Array.from(toDelete);
+
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const delId of deletedIds) {
+        store.delete(delId);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    const remaining = allIdeas.filter((item) => !toDelete.has(item.id));
+    writeFallbackIdeas(remaining);
+  }
+
+  return deletedIds;
+}
+
+export async function importIdeas(rawItems: unknown[]): Promise<number> {
+  const validIdeas: Idea[] = [];
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.id !== 'string' || typeof record.content !== 'string') continue;
+    const content = record.content.trim();
+    if (!content) continue;
+
+    const rawSummary = record.aiSummary;
+    const aiSummary =
+      rawSummary &&
+      typeof rawSummary === 'object' &&
+      typeof (rawSummary as Record<string, unknown>).ringkasan === 'string' &&
+      Array.isArray((rawSummary as Record<string, unknown>).poinKunci) &&
+      typeof (rawSummary as Record<string, unknown>).langkahBerikutnya === 'string'
+        ? {
+            ringkasan: String((rawSummary as Record<string, unknown>).ringkasan),
+            poinKunci: ((rawSummary as Record<string, unknown>).poinKunci as unknown[])
+              .filter((p): p is string => typeof p === 'string'),
+            langkahBerikutnya: String((rawSummary as Record<string, unknown>).langkahBerikutnya),
+            generatedAt:
+              typeof (rawSummary as Record<string, unknown>).generatedAt === 'string'
+                ? String((rawSummary as Record<string, unknown>).generatedAt)
+                : new Date().toISOString(),
+          }
+        : null;
+
+    const rawParentId = typeof record.parentId === 'string' ? record.parentId : null;
+    validIdeas.push({
+      id: record.id,
+      parentId: rawParentId === record.id ? null : rawParentId,
+      content,
+      source: record.source === 'voice' ? 'voice' : 'text',
+      capturedAt:
+        typeof record.capturedAt === 'string' && !Number.isNaN(Date.parse(record.capturedAt))
+          ? record.capturedAt
+          : new Date().toISOString(),
+      createdAt:
+        typeof record.createdAt === 'string' && !Number.isNaN(Date.parse(record.createdAt))
+          ? record.createdAt
+          : new Date().toISOString(),
+      lat: typeof record.lat === 'number' ? record.lat : null,
+      lng: typeof record.lng === 'number' ? record.lng : null,
+      accuracyM: typeof record.accuracyM === 'number' ? record.accuracyM : null,
+      placeLabel: typeof record.placeLabel === 'string' ? record.placeLabel : null,
+      aiSummary,
+    });
+  }
+
+  if (validIdeas.length === 0) return 0;
+
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const idea of validIdeas) {
+        store.put(idea);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    const importedIds = new Set(validIdeas.map((idea) => idea.id));
+    const current = readFallbackIdeas().filter((item) => !importedIds.has(item.id));
+    writeFallbackIdeas([...validIdeas, ...current]);
+  }
+  return validIdeas.length;
+}
+
+export function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      gpsEnabled: typeof parsed.gpsEnabled === 'boolean' ? parsed.gpsEnabled : true,
+      reverseGeocodeEnabled:
+        typeof parsed.reverseGeocodeEnabled === 'boolean' ? parsed.reverseGeocodeEnabled : true,
+      theme:
+        parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system'
+          ? parsed.theme
+          : 'system',
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(settings: AppSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    if (settings.theme === 'system') {
+      localStorage.removeItem(THEME_KEY);
+    } else {
+      localStorage.setItem(THEME_KEY, settings.theme);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function applyThemePreference(theme: AppSettings['theme']): void {
+  if (typeof document === 'undefined') return;
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+  document.documentElement.classList.toggle('dark', isDark);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    const styles = getComputedStyle(document.documentElement);
+    const tokenColor = styles.getPropertyValue(isDark ? '--al-bg-canvas' : '--al-indigo').trim();
+    if (tokenColor) {
+      metaTheme.setAttribute('content', tokenColor);
+    }
+  }
+}
+
+export async function seedInitialIdeasIfFirstRun(existingIdeas: Idea[]): Promise<Idea[]> {
+  try {
+    const alreadySeeded = localStorage.getItem(SEED_FLAG_KEY) === 'true';
+    if (alreadySeeded || existingIdeas.length > 0) {
+      if (existingIdeas.length > 0 && !alreadySeeded) {
+        localStorage.setItem(SEED_FLAG_KEY, 'true');
+      }
+      return existingIdeas;
+    }
+    const seeds = buildSeedIdeas();
+    for (const seed of seeds) {
+      await saveIdea(seed);
+    }
+    localStorage.setItem(SEED_FLAG_KEY, 'true');
+    return await loadIdeas();
+  } catch {
+    return existingIdeas;
+  }
+}
+
+export async function restoreSampleSeedIdeas(): Promise<Idea[]> {
+  const seeds = buildSeedIdeas();
+  for (const seed of seeds) {
+    await saveIdea(seed);
+  }
+  try {
+    localStorage.setItem(SEED_FLAG_KEY, 'true');
+  } catch {
+    // Ignore storage flag error
+  }
+  return await loadIdeas();
+}
+
+export async function replaceLocalIdeas(ideas: Idea[]): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.clear();
+      for (const idea of ideas) {
+        store.put(idea);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    writeFallbackIdeas(ideas);
+  }
+}
+
+export async function clearLocalIdeas(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    writeFallbackIdeas([]);
+  }
+  try {
+    localStorage.removeItem(SEED_FLAG_KEY);
+  } catch {
+    // Ignore storage flag error
+  }
+}
+
