@@ -476,11 +476,11 @@ export default function App() {
         return true;
       })
       .sort((a, b) => {
-        const actA = activityMap.get(a.id)?.lastActivityMs ?? Date.parse(a.capturedAt);
-        const actB = activityMap.get(b.id)?.lastActivityMs ?? Date.parse(b.capturedAt);
-        return exploreSort === 'oldest' ? actA - actB : actB - actA;
+        const timeA = Date.parse(a.capturedAt) || 0;
+        const timeB = Date.parse(b.capturedAt) || 0;
+        return exploreSort === 'oldest' ? timeA - timeB : timeB - timeA;
       });
-  }, [activityMap, exploreSort, ideas, searchQuery]);
+  }, [exploreSort, ideas, searchQuery]);
 
   const selectedIdea = useMemo(
     () => ideas.find((item) => item.id === selectedIdeaId) ?? null,
