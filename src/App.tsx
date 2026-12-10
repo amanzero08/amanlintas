@@ -641,10 +641,16 @@ export default function App() {
                   <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6">
                     <div className="space-y-1.5">
                       <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
-                        Selamat datang kembali, {displayName}
+                        {isLoading
+                          ? `Halo, ${displayName}`
+                          : rootIdeas.length === 0
+                            ? `Selamat datang, ${displayName}`
+                            : `Selamat datang kembali, ${displayName}`}
                       </h1>
                       <p className="text-base sm:text-lg text-ink-muted">
-                        Apa yang terlintas saat ini?
+                        {!isLoading && rootIdeas.length === 0
+                          ? 'Setiap ide layak diselamatkan.'
+                          : 'Apa yang terlintas saat ini?'}
                       </p>
                     </div>
                   </div>
