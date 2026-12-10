@@ -5,8 +5,6 @@ import {
   Feather,
   Search,
   Settings,
-  Sun,
-  Moon,
   WifiOff,
   CheckCircle2,
   GitBranch,
@@ -225,14 +223,6 @@ export default function App() {
     await clearLocalIdeas();
     await signOut();
   }, [signOut]);
-
-  const handleQuickThemeToggle = () => {
-    const isCurrentlyDark = document.documentElement.classList.contains('dark');
-    handleUpdateSettings({
-      ...settings,
-      theme: isCurrentlyDark ? 'light' : 'dark',
-    });
-  };
 
   const enrichPlaceInBackground = useCallback(
     async (ideaId: string, lat: number, lng: number) => {
@@ -539,9 +529,9 @@ export default function App() {
   const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
 
   return (
-    <div className="min-h-screen flex flex-col bg-canvas text-ink">
-      {/* Sticky Top Header (52px height, clean 3-zone contract) */}
-      <header className="sticky top-0 z-30 h-[52px] bg-canvas/90 backdrop-blur-md border-b border-line">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink pt-[52px]">
+      {/* Fixed Top Header (52px height, solid background to prevent mobile scroll jitter) */}
+      <header className="fixed top-0 left-0 right-0 z-30 h-[52px] bg-canvas border-b border-line">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Title */}
           <button
@@ -560,9 +550,6 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-7" aria-label="Navigasi utama">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
-              const userAvatarUrl =
-                typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
-
               return (
                 <button
                   key={item.id}
@@ -583,18 +570,9 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Contextual Actions + Theme Switch + User Avatar */}
+          {/* Zone 3: Contextual Action + User Avatar */}
           <div className="flex items-center gap-1.5 shrink-0">
             <PWAInstallButton variant="header" />
-            <button
-              type="button"
-              onClick={handleQuickThemeToggle}
-              aria-label="Ubah tema terang atau gelap"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-ink-soft hover:bg-subtle transition-colors cursor-pointer"
-            >
-              <Sun className="w-4 h-4 hidden dark:block" />
-              <Moon className="w-4 h-4 block dark:hidden" />
-            </button>
             <button
               type="button"
               onClick={() => {
