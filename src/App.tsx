@@ -648,7 +648,7 @@ export default function App() {
                 )}
 
                 {activeTab === 'explore' && (
-                  <section aria-label="Jelajah ide" className="space-y-4">
+                  <section aria-label="Jelajah ide" className="space-y-4 pb-20 md:pb-2">
                   <div className="relative">
                     <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -734,25 +734,27 @@ export default function App() {
                 )}
               </div>
 
-              {/* Shared Bottom Thumb-Zone Pill Composer (Catat & Jelajah) */}
-              <section
-                aria-label="Catat ide baru"
-                className={`sticky z-20 pt-2 transition-all ${
-                  isComposerFocused
-                    ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
-                    : 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-4'
-                }`}
-              >
-                <CaptureComposer
-                  variant="pill"
-                  inputRef={mainInputRef}
-                  gpsEnabled={settings.gpsEnabled}
-                  geoStatus={geoStatus}
-                  onWarmLocation={() => void warmLocation()}
-                  onFocusChange={setIsComposerFocused}
-                  onSave={(payload) => createAndSaveIdea(null, payload)}
-                />
-              </section>
+              {/* Bottom Thumb-Zone Pill Composer (only on Catat) */}
+              {activeTab === 'capture' && (
+                <section
+                  aria-label="Catat ide baru"
+                  className={`sticky z-20 pt-2 transition-all ${
+                    isComposerFocused
+                      ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+                      : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
+                  }`}
+                >
+                  <CaptureComposer
+                    variant="pill"
+                    inputRef={mainInputRef}
+                    gpsEnabled={settings.gpsEnabled}
+                    geoStatus={geoStatus}
+                    onWarmLocation={() => void warmLocation()}
+                    onFocusChange={setIsComposerFocused}
+                    onSave={(payload) => createAndSaveIdea(null, payload)}
+                  />
+                </section>
+              )}
             </div>
 
             {/* Right / Detail & Thought Tree Column */}

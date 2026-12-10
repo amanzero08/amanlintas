@@ -660,7 +660,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
 
       {/* Bottom ChatGPT-style Pill Input to Continue the Thread */}
       {isRootIdea && (
-        <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 pt-2 pb-1">
+        <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 pt-2 pb-1">
           <CaptureComposer
             variant="pill"
             compact
