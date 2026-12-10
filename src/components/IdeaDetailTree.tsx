@@ -42,6 +42,7 @@ interface IdeaDetailTreeProps {
   geoStatus: GeoStatus;
   navInfo?: IdeaNavInfo;
   onWarmLocation: () => void;
+  onComposerFocusChange?: (focused: boolean) => void;
   onSelectIdea: (id: string) => void;
   onBack?: () => void;
   onAddChildIdea: (parentId: string, payload: { content: string; source: IdeaSource }) => Promise<void>;
@@ -182,6 +183,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   geoStatus,
   navInfo,
   onWarmLocation,
+  onComposerFocusChange,
   onSelectIdea,
   onBack,
   onAddChildIdea,
@@ -200,6 +202,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [isContinuationFocused, setIsContinuationFocused] = useState(false);
   const [slideDir, setSlideDir] = useState<-1 | 0 | 1>(0);
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
@@ -286,10 +289,11 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
 
   return (
     <div
-      className="space-y-3.5 sm:space-y-4 pb-20 md:pb-2"
+      className="min-h-[calc(100dvh-4.75rem)] lg:min-h-[calc(100dvh-6.5rem)] flex flex-col justify-between gap-4"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      <div className="space-y-3.5 sm:space-y-4">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {onBack && (
@@ -657,10 +661,17 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           />
         ))}
       </motion.article>
+      </div>
 
-      {/* Bottom ChatGPT-style Pill Input to Continue the Thread */}
+      {/* Bottom ChatGPT-style Pill Input to Continue the Thread (aligned with Catat composer) */}
       {isRootIdea && (
-        <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 pt-2 pb-1">
+        <div
+          className={`sticky z-20 pt-2 transition-all ${
+            isContinuationFocused
+              ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+              : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
+          }`}
+        >
           <CaptureComposer
             variant="pill"
             compact
@@ -669,6 +680,10 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
             gpsEnabled={gpsEnabled}
             geoStatus={geoStatus}
             onWarmLocation={onWarmLocation}
+            onFocusChange={(focused) => {
+              setIsContinuationFocused(focused);
+              onComposerFocusChange?.(focused);
+            }}
             onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
           />
         </div>

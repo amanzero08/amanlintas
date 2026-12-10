@@ -789,6 +789,7 @@ export default function App() {
                           : undefined
                       }
                       onWarmLocation={() => void warmLocation()}
+                      onComposerFocusChange={setIsComposerFocused}
                       onSelectIdea={handleSelectIdea}
                       onBack={handleCloseDetail}
                       onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
@@ -837,8 +838,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (auto-hides while typing in main composer) */}
-      {!((activeTab === 'capture' || activeTab === 'explore') && selectedIdea === null && isComposerFocused) && (
+      {/* Mobile Bottom Navigation (auto-hides while typing in composer) */}
+      {!((activeTab === 'capture' || activeTab === 'explore') && isComposerFocused) && (
         <FloatingDockNav
           items={navItems}
           activeId={activeTab}
