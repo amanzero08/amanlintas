@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Send, MapPin } from 'lucide-react';
+import { Mic, MicOff, Send, MapPin, ArrowUp } from 'lucide-react';
 import type { GeoStatus } from '../hooks/useGeolocation';
 import { useSpeechCapture } from '../hooks/useSpeechCapture';
 import type { IdeaSource } from '../types/idea';
@@ -14,6 +14,8 @@ interface CaptureComposerProps {
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   compact?: boolean;
+  variant?: 'card' | 'pill';
+  onFocusChange?: (focused: boolean) => void;
 }
 
 export const CaptureComposer: React.FC<CaptureComposerProps> = ({
@@ -26,6 +28,8 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
   autoFocus = false,
   inputRef: externalRef,
   compact = false,
+  variant = 'card',
+  onFocusChange,
 }) => {
   const [text, setText] = useState('');
   const [usedVoice, setUsedVoice] = useState(false);
@@ -119,6 +123,105 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
         : geoStatus === 'denied'
           ? 'Tanpa lokasi (izin ditolak)'
           : 'Lokasi opsional';
+
+  if (variant === 'pill') {
+    return (
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-pill bg-surface border border-line-strong focus-within:border-brand px-4 py-2 transition-colors shadow-sm"
+      >
+        {(isListening || error) && (
+          <div className="pb-2 mb-1.5 border-b border-line space-y-1">
+            {isListening && (
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                  <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
+                  <span>Mendengarkan… ketuk untuk berhenti</span>
+                </div>
+                {interimText && (
+                  <p className="text-xs italic text-ink-muted leading-relaxed pl-4">
+                    {interimText}
+                  </p>
+                )}
+              </div>
+            )}
+            {error === 'not-allowed' && (
+              <p className="text-xs text-danger leading-relaxed">
+                Izin mikrofon belum diberikan.
+              </p>
+            )}
+            {error === 'unsupported' && (
+              <p className="text-xs text-ink-muted leading-relaxed">
+                Peramban ini belum mendukung suara-ke-teks langsung.
+              </p>
+            )}
+            {error === 'no-speech' && (
+              <p className="text-xs text-ink-muted">
+                Suara belum terdengar jelas. Ketuk ikon mikrofon untuk mengulang.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-end gap-2">
+          <label htmlFor="main-idea-input" className="sr-only">
+            {placeholder}
+          </label>
+          <textarea
+            id="main-idea-input"
+            ref={textareaRef}
+            rows={1}
+            value={text}
+            onFocus={() => {
+              onWarmLocation();
+              onFocusChange?.(true);
+            }}
+            onBlur={() => {
+              window.setTimeout(() => onFocusChange?.(false), 150);
+            }}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (!e.target.value.trim()) {
+                setUsedVoice(false);
+              }
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            className="flex-1 resize-none bg-transparent py-2 text-base leading-6 text-ink placeholder:text-ink-muted focus:outline-none max-h-[180px]"
+          />
+
+          <div className="flex items-center gap-1.5 shrink-0 pb-0.5">
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              aria-pressed={isListening}
+              aria-label={isListening ? 'Berhenti merekam' : 'Rekam suara'}
+              title={isListening ? 'Berhenti' : 'Suara'}
+              className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                isListening
+                  ? 'bg-danger text-danger-fg hover:opacity-90'
+                  : isSupported
+                    ? 'bg-accent hover:bg-accent-hover text-accent-fg'
+                    : 'bg-subtle text-ink-muted'
+              }`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              aria-label={submitLabel}
+              title={submitLabel}
+              className="h-10 w-10 rounded-full bg-brand hover:bg-brand-hover text-brand-fg flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-all cursor-pointer"
+            >
+              <ArrowUp className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form

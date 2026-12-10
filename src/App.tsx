@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Compass,
   Feather,
-  Plus,
   Search,
   Settings,
   Sun,
@@ -10,6 +9,7 @@ import {
   WifiOff,
   CheckCircle2,
   GitBranch,
+  ArrowRight,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
 import { BrandMark, BrandWordmark } from './components/BrandMark';
@@ -19,7 +19,7 @@ import { IdeaCard } from './components/IdeaCard';
 import { IdeaDetailTree } from './components/IdeaDetailTree';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsAndPrivacy } from './components/SettingsAndPrivacy';
-import { AppBootSkeleton, IdeaCardSkeleton, ListLoadingSkeleton } from './components/Skeleton';
+import { AppBootSkeleton, ListLoadingSkeleton } from './components/Skeleton';
 import { UserAvatar } from './components/UserAvatar';
 import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
@@ -68,7 +68,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [exploreSort, setExploreSort] = useState<ExploreSort>('newest');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [showScrollFab, setShowScrollFab] = useState(false);
+  const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
 
   const isOnline = useOnlineStatus();
@@ -208,14 +208,6 @@ export default function App() {
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, [settings.theme]);
-
-  useEffect(() => {
-    const onScroll = () => {
-      setShowScrollFab(window.scrollY > 180);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   const handleUpdateSettings = useCallback(
     (next: AppSettings) => {
@@ -520,15 +512,6 @@ export default function App() {
     }
   }, []);
 
-  const handleJumpToQuickCapture = () => {
-    setSelectedIdeaId(null);
-    setActiveTab('capture');
-    window.setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      mainInputRef.current?.focus();
-    }, 60);
-  };
-
   const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
     { id: 'capture', label: 'Catat', icon: <Feather className="w-5 h-5" /> },
     { id: 'explore', label: 'Jelajah', icon: <Compass className="w-5 h-5" /> },
@@ -553,6 +536,12 @@ export default function App() {
 
   const userAvatarUrl =
     typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
+  const rawName =
+    typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim().split(/\s+/)[0]
+      : user.email?.split('@')[0] ?? 'teman';
+  const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  const isCleanCaptureHome = activeTab === 'capture' && selectedIdea === null;
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -672,59 +661,50 @@ export default function App() {
                 }`}
             >
               {activeTab === 'capture' && (
-                <>
-                  {/* Immediate Capture Composer (zero-menu entry) */}
-                  <section aria-label="Catat ide baru">
+                <div className="min-h-[calc(100dvh-10rem)] lg:min-h-[calc(100dvh-9rem)] flex flex-col justify-between gap-6">
+                  {/* Warm, Calm Centered Greeting */}
+                  <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6 space-y-4">
+                    <div className="space-y-1.5">
+                      <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
+                        Selamat datang kembali, {displayName}
+                      </h1>
+                      <p className="text-base sm:text-lg text-ink-muted">
+                        Apa yang terlintas hari ini?
+                      </p>
+                    </div>
+
+                    {!isLoading && rootIdeas.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectIdea(rootIdeas[0].id)}
+                        className="inline-flex items-center gap-2 min-h-[36px] px-4 py-1.5 rounded-pill bg-surface border border-line hover:border-line-strong text-xs font-medium text-ink-soft hover:text-ink transition-colors cursor-pointer max-w-xs"
+                      >
+                        <span className="truncate">
+                          Lanjutkan: {rootIdeas[0].content}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0 text-brand-text" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Bottom Thumb-Zone Pill Composer */}
+                  <section
+                    aria-label="Catat ide baru"
+                    className={`sticky bottom-0 z-20 pt-2 transition-all ${
+                      isComposerFocused ? 'pb-2' : 'pb-20 md:pb-2'
+                    }`}
+                  >
                     <CaptureComposer
+                      variant="pill"
                       inputRef={mainInputRef}
                       gpsEnabled={settings.gpsEnabled}
                       geoStatus={geoStatus}
                       onWarmLocation={() => void warmLocation()}
+                      onFocusChange={setIsComposerFocused}
                       onSave={(payload) => createAndSaveIdea(null, payload)}
                     />
                   </section>
-
-                  {/* Latest Recorded Idea (1 focused card) */}
-                  <section aria-labelledby="recent-ideas-heading" className="space-y-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <h2
-                        id="recent-ideas-heading"
-                        className="font-display text-xs font-bold tracking-wider uppercase text-ink-muted"
-                      >
-                        Terakhir dicatat
-                      </h2>
-                      {rootIdeas.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedIdeaId(null);
-                            setActiveTab('explore');
-                          }}
-                          className="text-xs font-medium text-brand-text hover:underline cursor-pointer py-1"
-                        >
-                          Lihat semua ({rootIdeas.length}) →
-                        </button>
-                      )}
-                    </div>
-
-                    {isLoading ? (
-                      <IdeaCardSkeleton />
-                    ) : rootIdeas.length === 0 ? (
-                      <div className="rounded-2xl bg-surface border border-line p-8 text-center space-y-2">
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Belum ada ide. Ide pertama Anda ada di ujung jari.
-                        </p>
-                      </div>
-                    ) : (
-                      <IdeaCard
-                        idea={rootIdeas[0]}
-                        branchCount={branchCounts.get(rootIdeas[0].id) ?? 0}
-                        isSelected={selectedIdeaId === rootIdeas[0].id}
-                        onSelect={handleSelectIdea}
-                      />
-                    )}
-                  </section>
-                </>
+                </div>
               )}
 
               {activeTab === 'explore' && (
@@ -849,21 +829,11 @@ export default function App() {
         )}
       </main>
 
-      {/* Subtle Copyright Footnote */}
-      <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-24 md:pb-8 text-center text-[13px] leading-[18px] text-ink-muted">
-        <p>© {new Date().getFullYear()} Amanlintas · Setiap ide layak diselamatkan.</p>
-      </footer>
-
-      {/* Thumb-Zone Floating Action Button on Mobile */}
-      {activeTab === 'capture' && selectedIdea === null && showScrollFab && (
-        <button
-          type="button"
-          onClick={handleJumpToQuickCapture}
-          aria-label="Catat ide baru"
-          className="md:hidden fixed bottom-24 right-4 z-40 h-13 w-13 rounded-full bg-brand hover:bg-brand-hover text-brand-fg border border-line shadow-sm flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
+      {/* Subtle Copyright Footnote (hidden on clean capture home) */}
+      {!isCleanCaptureHome && (
+        <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-24 md:pb-8 text-center text-[13px] leading-[18px] text-ink-muted">
+          <p>© {new Date().getFullYear()} Amanlintas · Setiap ide layak diselamatkan.</p>
+        </footer>
       )}
 
       {/* Feedback Toast */}
@@ -878,17 +848,19 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Floating Dock / Navbar Pill */}
-      <FloatingDockNav
-        items={navItems}
-        activeId={activeTab}
-        onSelect={(tab) => {
-          setActiveTab(tab);
-          if (tab === 'settings' || tab === 'capture') {
-            setSelectedIdeaId(null);
-          }
-        }}
-      />
+      {/* Mobile Floating Dock / Navbar Pill (auto-hides while typing on capture) */}
+      {!(isCleanCaptureHome && isComposerFocused) && (
+        <FloatingDockNav
+          items={navItems}
+          activeId={activeTab}
+          onSelect={(tab) => {
+            setActiveTab(tab);
+            if (tab === 'settings' || tab === 'capture') {
+              setSelectedIdeaId(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
