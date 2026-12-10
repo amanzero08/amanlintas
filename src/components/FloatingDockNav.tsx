@@ -19,53 +19,46 @@ export function FloatingDockNav<T extends string>({
   onSelect,
 }: FloatingDockNavProps<T>) {
   return (
-    <div
-      style={{ bottom: 'max(0.85rem, env(safe-area-inset-bottom))' }}
-      className="md:hidden fixed left-0 right-0 z-40 flex justify-center px-4 pointer-events-none"
+    <nav
+      aria-label="Navigasi bawah"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-canvas/90 backdrop-blur-md pb-safe"
     >
-      <nav
-        aria-label="Navigasi bawah"
-        className="pointer-events-auto w-full max-w-sm grid grid-cols-3 gap-1 p-1.5 rounded-pill bg-canvas/85 backdrop-blur-xl border border-line-strong"
-      >
+      <div className="max-w-sm mx-auto grid grid-cols-3 items-center h-14 px-4">
         {items.map((item) => {
           const isActive = activeId === item.id;
           return (
             <motion.button
               key={item.id}
               type="button"
+              aria-label={item.label}
+              title={item.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelect(item.id)}
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 460, damping: 30 }}
-              className={`relative flex flex-col items-center justify-center gap-0.5 w-full min-h-[48px] px-2 py-1.5 rounded-pill cursor-pointer select-none transition-colors ${
-                isActive ? 'text-brand-fg' : 'text-ink-muted hover:text-ink'
+              className={`relative flex items-center justify-center h-11 cursor-pointer select-none transition-colors ${
+                isActive ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
               {isActive && (
                 <motion.span
-                  layoutId="amanlintas-floating-dock-pill"
+                  layoutId="amanlintas-bottom-nav-pill"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-pill bg-brand -z-10"
+                  className="absolute w-14 h-9 rounded-pill bg-subtle border border-line/70 -z-10"
                 />
               )}
 
               <motion.span
-                animate={{
-                  scale: isActive ? 1.08 : 1,
-                  y: isActive ? -1 : 0,
-                }}
+                animate={{ scale: isActive ? 1.06 : 1 }}
                 transition={{ type: 'spring', stiffness: 480, damping: 26 }}
                 className="relative z-10 flex items-center justify-center"
               >
                 {item.icon}
               </motion.span>
-              <span className="relative z-10 text-[10px] leading-none font-medium tracking-tight">
-                {item.label}
-              </span>
             </motion.button>
           );
         })}
-      </nav>
-    </div>
+      </div>
+    </nav>
   );
 }

@@ -9,7 +9,6 @@ import {
   WifiOff,
   CheckCircle2,
   GitBranch,
-  ArrowRight,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
 import { BrandMark, BrandWordmark } from './components/BrandMark';
@@ -545,10 +544,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
-      {/* Sticky Top Header (58px height, adheres to 3-zone contract & 15% mobile cap) */}
-      <header className="sticky top-0 z-30 h-[58px] bg-canvas/90 backdrop-blur-md border-b border-line">
+      {/* Sticky Top Header (52px height, clean 3-zone contract) */}
+      <header className="sticky top-0 z-30 h-[52px] bg-canvas/90 backdrop-blur-md border-b border-line">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Brand Title + Tagline */}
+          {/* Zone 1: Brand Title */}
           <button
             type="button"
             onClick={() => {
@@ -557,13 +556,8 @@ export default function App() {
             }}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer min-h-[44px]"
           >
-            <BrandMark className="w-8 h-8 shrink-0" />
-            <span className="flex flex-col items-start text-left">
-              <BrandWordmark />
-              <span className="text-[10px] sm:text-[11px] font-medium text-ink-muted leading-tight">
-                Setiap ide layak diselamatkan.
-              </span>
-            </span>
+            <BrandMark className="w-7 h-7 shrink-0" />
+            <BrandWordmark />
           </button>
 
           {/* Zone 2: Desktop Single-Line Nav Links */}
@@ -661,9 +655,9 @@ export default function App() {
                 }`}
             >
               {activeTab === 'capture' && (
-                <div className="min-h-[calc(100dvh-10rem)] lg:min-h-[calc(100dvh-9rem)] flex flex-col justify-between gap-6">
+                <div className="min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-9rem)] flex flex-col justify-between gap-4">
                   {/* Warm, Calm Centered Greeting */}
-                  <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6 space-y-4">
+                  <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6">
                     <div className="space-y-1.5">
                       <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
                         Selamat datang kembali, {displayName}
@@ -672,26 +666,13 @@ export default function App() {
                         Apa yang terlintas hari ini?
                       </p>
                     </div>
-
-                    {!isLoading && rootIdeas.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectIdea(rootIdeas[0].id)}
-                        className="inline-flex items-center gap-2 min-h-[36px] px-4 py-1.5 rounded-pill bg-surface border border-line hover:border-line-strong text-xs font-medium text-ink-soft hover:text-ink transition-colors cursor-pointer max-w-xs"
-                      >
-                        <span className="truncate">
-                          Lanjutkan: {rootIdeas[0].content}
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0 text-brand-text" />
-                      </button>
-                    )}
                   </div>
 
-                  {/* Bottom Thumb-Zone Pill Composer */}
+                  {/* Bottom Thumb-Zone Pill Composer (close above flat bottom nav) */}
                   <section
                     aria-label="Catat ide baru"
                     className={`sticky bottom-0 z-20 pt-2 transition-all ${
-                      isComposerFocused ? 'pb-2' : 'pb-20 md:pb-2'
+                      isComposerFocused ? 'pb-2' : 'pb-11 md:pb-2'
                     }`}
                   >
                     <CaptureComposer
