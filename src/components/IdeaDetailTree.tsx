@@ -286,7 +286,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
 
   return (
     <div
-      className="space-y-3.5 sm:space-y-4"
+      className="space-y-3.5 sm:space-y-4 pb-20 md:pb-2"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -660,7 +660,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
 
       {/* Bottom ChatGPT-style Pill Input to Continue the Thread */}
       {isRootIdea && (
-        <div className="pt-1 pb-2">
+        <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-0 z-20 pt-2 pb-1">
           <CaptureComposer
             variant="pill"
             compact
