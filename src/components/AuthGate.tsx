@@ -260,10 +260,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           )}
         </div>
       </div>
-
-      <footer className="pt-6 text-center text-[13px] leading-[18px] text-ink-muted">
-        <p>© {new Date().getFullYear()} Amanlintas · Setiap ide layak diselamatkan.</p>
-      </footer>
     </div>
   );
 };
