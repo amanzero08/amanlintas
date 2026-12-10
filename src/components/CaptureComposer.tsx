@@ -164,11 +164,11 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
         )}
 
         <div className="flex items-end gap-2">
-          <label htmlFor="main-idea-input" className="sr-only">
+          <label htmlFor={compact ? 'child-idea-input' : 'main-idea-input'} className="sr-only">
             {placeholder}
           </label>
           <textarea
-            id="main-idea-input"
+            id={compact ? 'child-idea-input' : 'main-idea-input'}
             ref={textareaRef}
             rows={1}
             value={text}

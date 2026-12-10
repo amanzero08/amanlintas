@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BadgeCheck,
   Compass,
   Feather,
   Search,
@@ -14,7 +15,6 @@ import { AuthGate } from './components/AuthGate';
 import { BrandMark, BrandWordmark } from './components/BrandMark';
 import { CaptureComposer } from './components/CaptureComposer';
 import { FloatingDockNav } from './components/FloatingDockNav';
-import { IdeaCard } from './components/IdeaCard';
 import { IdeaDetailTree } from './components/IdeaDetailTree';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsAndPrivacy } from './components/SettingsAndPrivacy';
@@ -24,10 +24,9 @@ import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
-  countAllDescendants,
+  extractIdeaTitle,
   flattenDescendantsForSummary,
   getAncestors,
-  getIdeaActivityInfo,
 } from './lib/ideaTree';
 import { fetchAiQuota, requestIdeaSummary, SummarizeApiError } from './lib/summarizeApi';
 import {
@@ -441,22 +440,6 @@ export default function App() {
       .sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
   }, [ideas]);
 
-  const branchCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const root of rootIdeas) {
-      map.set(root.id, countAllDescendants(ideas, root.id));
-    }
-    return map;
-  }, [ideas, rootIdeas]);
-
-  const activityMap = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof getIdeaActivityInfo>>();
-    for (const item of ideas) {
-      map.set(item.id, getIdeaActivityInfo(ideas, item.id));
-    }
-    return map;
-  }, [ideas]);
-
   const filteredExploreIdeas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ideas
@@ -663,7 +646,7 @@ export default function App() {
                         Selamat datang kembali, {displayName}
                       </h1>
                       <p className="text-base sm:text-lg text-ink-muted">
-                        Apa yang terlintas hari ini?
+                        Apa yang terlintas saat ini?
                       </p>
                     </div>
                   </div>
@@ -741,24 +724,32 @@ export default function App() {
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="divide-y divide-line/60">
                       {filteredExploreIdeas.map((idea) => {
-                        const activity = activityMap.get(idea.id);
+                        const targetId = idea.parentId ?? idea.id;
+                        const isSelected = selectedIdeaId === targetId || selectedIdeaId === idea.id;
                         return (
-                          <div key={idea.id} className="space-y-1">
-                            {idea.parentId && (
-                              <p className="text-[11px] font-medium text-brand-text px-1">
-                                Pemikiran turunan
-                              </p>
+                          <button
+                            key={idea.id}
+                            type="button"
+                            onClick={() => handleSelectIdea(targetId)}
+                            className={`w-full text-left px-3 py-3.5 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                              isSelected ? 'bg-tint/70 text-ink' : 'hover:bg-surface/80 text-ink'
+                            }`}
+                          >
+                            <span className="text-[15px] leading-snug font-medium truncate">
+                              {extractIdeaTitle(idea.content)}
+                            </span>
+                            {idea.aiSummary && (
+                              <span
+                                title="Sudah ada ringkasan"
+                                aria-label="Sudah ada ringkasan"
+                                className="inline-flex items-center text-accent-text shrink-0"
+                              >
+                                <BadgeCheck className="w-4 h-4" />
+                              </span>
                             )}
-                            <IdeaCard
-                              idea={idea}
-                              branchCount={countAllDescendants(ideas, idea.id)}
-                              editedAt={activity?.wasEdited ? activity.lastActivityIso : null}
-                              isSelected={selectedIdeaId === idea.id}
-                              onSelect={handleSelectIdea}
-                            />
-                          </div>
+                          </button>
                         );
                       })}
                     </div>

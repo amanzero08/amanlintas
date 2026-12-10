@@ -148,6 +148,26 @@ export function formatShortPlace(
   return null;
 }
 
+export function extractIdeaTitle(content: string, maxChars = 54): string {
+  const firstLine = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean) ?? '';
+
+  if (!firstLine) return 'Catatan tanpa teks';
+
+  // Prefer stopping at first sentence boundary if it's reasonably short
+  const sentenceMatch = firstLine.match(/^(.+?[.!?])(?:\s|$)/);
+  const base = sentenceMatch && sentenceMatch[1].length <= maxChars + 10 ? sentenceMatch[1] : firstLine;
+
+  if (base.length <= maxChars) return base;
+
+  const sliced = base.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const clean = lastSpace > 18 ? sliced.slice(0, lastSpace) : sliced;
+  return `${clean.replace(/[.,;:!?-]+$/, '')}…`;
+}
+
 export function getIdeaActivityInfo(
   ideas: Idea[],
   ideaId: string
