@@ -33,6 +33,7 @@ interface SettingsAndPrivacyProps {
   onUpdateSettings: (next: AppSettings) => void;
   onImportJson: (rawItems: unknown[]) => Promise<number>;
   onRestoreSeeds: () => Promise<void>;
+  onOpenGuide: () => void;
 }
 
 export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
@@ -45,6 +46,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   onUpdateSettings,
   onImportJson,
   onRestoreSeeds,
+  onOpenGuide,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
@@ -433,13 +435,21 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
             </div>
           </div>
         ) : (
-          <div className="pt-0.5 text-center">
+          <div className="pt-0.5 flex items-center justify-center gap-4">
             <button
               type="button"
               onClick={() => setConfirmSeedRestore(true)}
               className="text-xs text-ink-muted hover:text-brand-text hover:underline cursor-pointer py-1"
             >
               Muat catatan contoh
+            </button>
+            <span aria-hidden="true" className="text-xs text-line-strong">·</span>
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="text-xs text-ink-muted hover:text-brand-text hover:underline cursor-pointer py-1"
+            >
+              Lihat panduan singkat
             </button>
           </div>
         )}

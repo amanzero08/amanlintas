@@ -13,6 +13,7 @@ import { AuthGate } from './components/AuthGate';
 import { BrandMark, BrandWordmark } from './components/BrandMark';
 import { CaptureComposer } from './components/CaptureComposer';
 import { FloatingDockNav } from './components/FloatingDockNav';
+import { OnboardingModal } from './components/OnboardingModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { AppBootSkeleton, IdeaCardSkeleton, ListLoadingSkeleton } from './components/Skeleton';
 import { UserAvatar } from './components/UserAvatar';
@@ -70,6 +71,7 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const isOnline = useOnlineStatus();
   const {
@@ -205,6 +207,38 @@ export default function App() {
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, [settings.theme]);
+
+  useEffect(() => {
+    if (!user || isLoading) return;
+    if (ideas.length > 0) return;
+    try {
+      const doneKey = `amanlintas_onboarding_done_${user.id}`;
+      if (localStorage.getItem(doneKey) !== 'true') {
+        setShowOnboarding(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [ideas.length, isLoading, user]);
+
+  const dismissOnboarding = useCallback(
+    (focusComposer = false) => {
+      setShowOnboarding(false);
+      if (user) {
+        try {
+          localStorage.setItem(`amanlintas_onboarding_done_${user.id}`, 'true');
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      if (focusComposer) {
+        setSelectedIdeaId(null);
+        setActiveTab('capture');
+        window.setTimeout(() => mainInputRef.current?.focus(), 60);
+      }
+    },
+    [user]
+  );
 
   const handleUpdateSettings = useCallback(
     (next: AppSettings) => {
@@ -625,6 +659,7 @@ export default function App() {
                 onUpdateSettings={handleUpdateSettings}
                 onImportJson={handleImportJson}
                 onRestoreSeeds={handleRestoreSeeds}
+                onOpenGuide={() => setShowOnboarding(true)}
               />
             </Suspense>
           </div>
@@ -848,6 +883,13 @@ export default function App() {
           <span>{toastMessage}</span>
         </div>
       )}
+
+      {/* New-User Quiet Onboarding Modal */}
+      <OnboardingModal
+        open={showOnboarding}
+        onClose={() => dismissOnboarding(false)}
+        onStartCapture={() => dismissOnboarding(true)}
+      />
 
       {/* Mobile Bottom Navigation (auto-hides while typing in composer) */}
       {!((activeTab === 'capture' || activeTab === 'explore') && isComposerFocused) && (
