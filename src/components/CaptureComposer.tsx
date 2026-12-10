@@ -19,7 +19,7 @@ interface CaptureComposerProps {
 }
 
 export const CaptureComposer: React.FC<CaptureComposerProps> = ({
-  placeholder = 'Apa yang terlintas di pikiran?',
+  placeholder = 'Tuliskan yang terlintas dipikiranmu',
   submitLabel = 'Simpan',
   gpsEnabled,
   geoStatus,
