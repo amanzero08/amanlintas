@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Compass,
@@ -13,11 +13,16 @@ import { AuthGate } from './components/AuthGate';
 import { BrandMark, BrandWordmark } from './components/BrandMark';
 import { CaptureComposer } from './components/CaptureComposer';
 import { FloatingDockNav } from './components/FloatingDockNav';
-import { IdeaDetailTree } from './components/IdeaDetailTree';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { SettingsAndPrivacy } from './components/SettingsAndPrivacy';
-import { AppBootSkeleton, ListLoadingSkeleton } from './components/Skeleton';
+import { AppBootSkeleton, IdeaCardSkeleton, ListLoadingSkeleton } from './components/Skeleton';
 import { UserAvatar } from './components/UserAvatar';
+
+const IdeaDetailTree = lazy(() =>
+  import('./components/IdeaDetailTree').then((m) => ({ default: m.IdeaDetailTree }))
+);
+const SettingsAndPrivacy = lazy(() =>
+  import('./components/SettingsAndPrivacy').then((m) => ({ default: m.SettingsAndPrivacy }))
+);
 import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -613,17 +618,19 @@ export default function App() {
             <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
               Pengaturan & Privasi
             </h1>
-            <SettingsAndPrivacy
-              settings={settings}
-              ideas={ideas}
-              userEmail={user.email ?? null}
-              avatarUrl={userAvatarUrl}
-              aiQuota={aiQuota}
-              onSignOut={handleSignOut}
-              onUpdateSettings={handleUpdateSettings}
-              onImportJson={handleImportJson}
-              onRestoreSeeds={handleRestoreSeeds}
-            />
+            <Suspense fallback={<ListLoadingSkeleton count={3} />}>
+              <SettingsAndPrivacy
+                settings={settings}
+                ideas={ideas}
+                userEmail={user.email ?? null}
+                avatarUrl={userAvatarUrl}
+                aiQuota={aiQuota}
+                onSignOut={handleSignOut}
+                onUpdateSettings={handleUpdateSettings}
+                onImportJson={handleImportJson}
+                onRestoreSeeds={handleRestoreSeeds}
+              />
+            </Suspense>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
@@ -771,34 +778,36 @@ export default function App() {
                   const nextId =
                     idx >= 0 && idx < orderedNavIds.length - 1 ? orderedNavIds[idx + 1] : null;
                   return (
-                    <IdeaDetailTree
-                      ideas={ideas}
-                      selectedIdea={selectedIdea}
-                      isOnline={isOnline}
-                      aiQuota={aiQuota}
-                      gpsEnabled={settings.gpsEnabled}
-                      geoStatus={geoStatus}
-                      navInfo={
-                        idx >= 0
-                          ? {
-                              index: idx,
-                              total: orderedNavIds.length,
-                              onPrev: prevId ? () => handleSelectIdea(prevId) : null,
-                              onNext: nextId ? () => handleSelectIdea(nextId) : null,
-                            }
-                          : undefined
-                      }
-                      onWarmLocation={() => void warmLocation()}
-                      onComposerFocusChange={setIsComposerFocused}
-                      onSelectIdea={handleSelectIdea}
-                      onBack={handleCloseDetail}
-                      onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
-                      onUpdateContent={handleUpdateContent}
-                      onUpdatePlaceLabel={handleUpdatePlaceLabel}
-                      onDeleteCascade={handleDeleteCascade}
-                      onSummarizeIdea={handleSummarizeIdea}
-                      onClearSummary={handleClearSummary}
-                    />
+                    <Suspense fallback={<IdeaCardSkeleton />}>
+                      <IdeaDetailTree
+                        ideas={ideas}
+                        selectedIdea={selectedIdea}
+                        isOnline={isOnline}
+                        aiQuota={aiQuota}
+                        gpsEnabled={settings.gpsEnabled}
+                        geoStatus={geoStatus}
+                        navInfo={
+                          idx >= 0
+                            ? {
+                                index: idx,
+                                total: orderedNavIds.length,
+                                onPrev: prevId ? () => handleSelectIdea(prevId) : null,
+                                onNext: nextId ? () => handleSelectIdea(nextId) : null,
+                              }
+                            : undefined
+                        }
+                        onWarmLocation={() => void warmLocation()}
+                        onComposerFocusChange={setIsComposerFocused}
+                        onSelectIdea={handleSelectIdea}
+                        onBack={handleCloseDetail}
+                        onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
+                        onUpdateContent={handleUpdateContent}
+                        onUpdatePlaceLabel={handleUpdatePlaceLabel}
+                        onDeleteCascade={handleDeleteCascade}
+                        onSummarizeIdea={handleSummarizeIdea}
+                        onClearSummary={handleClearSummary}
+                      />
+                    </Suspense>
                   );
                 })()
               ) : (
