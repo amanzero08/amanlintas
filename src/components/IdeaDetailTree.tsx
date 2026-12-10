@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   BadgeCheck,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Pencil,
   Trash2,
@@ -23,6 +26,13 @@ import {
 import type { AiQuotaInfo, Idea, IdeaSource } from '../types/idea';
 import { CaptureComposer } from './CaptureComposer';
 
+interface IdeaNavInfo {
+  index: number;
+  total: number;
+  onPrev: (() => void) | null;
+  onNext: (() => void) | null;
+}
+
 interface IdeaDetailTreeProps {
   ideas: Idea[];
   selectedIdea: Idea;
@@ -30,6 +40,7 @@ interface IdeaDetailTreeProps {
   aiQuota: AiQuotaInfo | null;
   gpsEnabled: boolean;
   geoStatus: GeoStatus;
+  navInfo?: IdeaNavInfo;
   onWarmLocation: () => void;
   onSelectIdea: (id: string) => void;
   onBack?: () => void;
@@ -169,6 +180,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   aiQuota,
   gpsEnabled,
   geoStatus,
+  navInfo,
   onWarmLocation,
   onSelectIdea,
   onBack,
@@ -188,6 +200,8 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [slideDir, setSlideDir] = useState<-1 | 0 | 1>(0);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const ancestors = getAncestors(ideas, selectedIdea.id);
   const directChildren = getDirectChildren(ideas, selectedIdea.id);
@@ -234,8 +248,48 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
     }
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isEditingContent || isEditingPlace || confirmDelete || !navInfo) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    // Ignore OS edge-swipe back gestures
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: Date.now(),
+    };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || !navInfo) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const dt = Date.now() - start.time;
+
+    if (dt < 650 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+      if (dx < 0 && navInfo.onPrev) {
+        setSlideDir(-1);
+        navInfo.onPrev();
+      } else if (dx > 0 && navInfo.onNext) {
+        setSlideDir(1);
+        navInfo.onNext();
+      }
+    }
+  };
+
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <div
+      className="space-y-3.5 sm:space-y-4"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {onBack && (
@@ -249,19 +303,61 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           </button>
         )}
 
-        {!isRootIdea && ancestors.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onSelectIdea(ancestors[0].id)}
-            className="text-xs font-semibold text-brand-text hover:underline cursor-pointer"
-          >
-            Ke ide utama →
-          </button>
-        )}
+        <div className="flex items-center gap-2 ml-auto">
+          {!isRootIdea && ancestors.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSelectIdea(ancestors[0].id)}
+              className="text-xs font-semibold text-brand-text hover:underline cursor-pointer"
+            >
+              Ke ide utama →
+            </button>
+          )}
+
+          {navInfo && navInfo.total > 1 && (
+            <div className="inline-flex items-center gap-0.5 rounded-pill bg-surface border border-line px-1 py-0.5">
+              <button
+                type="button"
+                disabled={!navInfo.onPrev}
+                onClick={() => {
+                  setSlideDir(-1);
+                  navInfo.onPrev?.();
+                }}
+                aria-label="Ide sebelumnya"
+                title="Sebelumnya (swipe kiri)"
+                className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-full text-ink-soft hover:bg-subtle disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] font-mono text-ink-muted px-1">
+                {navInfo.index + 1}/{navInfo.total}
+              </span>
+              <button
+                type="button"
+                disabled={!navInfo.onNext}
+                onClick={() => {
+                  setSlideDir(1);
+                  navInfo.onNext?.();
+                }}
+                aria-label="Ide selanjutnya"
+                title="Selanjutnya (swipe kanan)"
+                className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-full text-ink-soft hover:bg-subtle disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Unified Thread Card (Parent + 1-Level Continuation Thoughts) */}
-      <article className="rounded-card bg-surface border border-line p-4 sm:p-5 space-y-4">
+      <motion.article
+        key={selectedIdea.id}
+        initial={slideDir === 0 ? false : { opacity: 0.75, x: slideDir * 20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.18, ease: 'easeOut' }}
+        className="rounded-card bg-surface border border-line p-4 sm:p-5 space-y-4"
+      >
         {/* Root / Focused Idea */}
         <div className="space-y-3">
           {isEditingContent ? (
@@ -560,7 +656,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
             onDeleteCascade={onDeleteCascade}
           />
         ))}
-      </article>
+      </motion.article>
 
       {/* Bottom ChatGPT-style Pill Input to Continue the Thread */}
       {isRootIdea && (

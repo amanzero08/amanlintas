@@ -466,6 +466,20 @@ export default function App() {
     [ideas, selectedIdeaId]
   );
 
+  const orderedNavIds = useMemo(() => {
+    const sourceList = activeTab === 'explore' ? filteredExploreIdeas : rootIdeas;
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const item of sourceList) {
+      const rootId = item.parentId ?? item.id;
+      if (!seen.has(rootId)) {
+        seen.add(rootId);
+        ids.push(rootId);
+      }
+    }
+    return ids;
+  }, [activeTab, filteredExploreIdeas, rootIdeas]);
+
   const handleSelectIdea = useCallback(
     (id: string) => {
       const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
@@ -766,23 +780,41 @@ export default function App() {
               }`}
             >
               {selectedIdea ? (
-                <IdeaDetailTree
-                  ideas={ideas}
-                  selectedIdea={selectedIdea}
-                  isOnline={isOnline}
-                  aiQuota={aiQuota}
-                  gpsEnabled={settings.gpsEnabled}
-                  geoStatus={geoStatus}
-                  onWarmLocation={() => void warmLocation()}
-                  onSelectIdea={handleSelectIdea}
-                  onBack={handleCloseDetail}
-                  onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
-                  onUpdateContent={handleUpdateContent}
-                  onUpdatePlaceLabel={handleUpdatePlaceLabel}
-                  onDeleteCascade={handleDeleteCascade}
-                  onSummarizeIdea={handleSummarizeIdea}
-                  onClearSummary={handleClearSummary}
-                />
+                (() => {
+                  const idx = orderedNavIds.indexOf(selectedIdea.id);
+                  const prevId = idx > 0 ? orderedNavIds[idx - 1] : null;
+                  const nextId =
+                    idx >= 0 && idx < orderedNavIds.length - 1 ? orderedNavIds[idx + 1] : null;
+                  return (
+                    <IdeaDetailTree
+                      ideas={ideas}
+                      selectedIdea={selectedIdea}
+                      isOnline={isOnline}
+                      aiQuota={aiQuota}
+                      gpsEnabled={settings.gpsEnabled}
+                      geoStatus={geoStatus}
+                      navInfo={
+                        idx >= 0
+                          ? {
+                              index: idx,
+                              total: orderedNavIds.length,
+                              onPrev: prevId ? () => handleSelectIdea(prevId) : null,
+                              onNext: nextId ? () => handleSelectIdea(nextId) : null,
+                            }
+                          : undefined
+                      }
+                      onWarmLocation={() => void warmLocation()}
+                      onSelectIdea={handleSelectIdea}
+                      onBack={handleCloseDetail}
+                      onAddChildIdea={(parentId, payload) => createAndSaveIdea(parentId, payload)}
+                      onUpdateContent={handleUpdateContent}
+                      onUpdatePlaceLabel={handleUpdatePlaceLabel}
+                      onDeleteCascade={handleDeleteCascade}
+                      onSummarizeIdea={handleSummarizeIdea}
+                      onClearSummary={handleClearSummary}
+                    />
+                  );
+                })()
               ) : (
                 <div className="rounded-2xl bg-surface border border-line p-8 text-center space-y-3">
                   <div className="w-10 h-10 rounded-xl bg-tint text-brand-text flex items-center justify-center mx-auto">
