@@ -43,7 +43,6 @@ import {
   restoreSampleSeedIdeas,
   saveIdea,
   saveSettings,
-  seedInitialIdeasIfFirstRun,
   updateIdeaFields,
 } from './lib/storage';
 import {
@@ -125,9 +124,8 @@ export default function App() {
         }
 
         if (!navigator.onLine) {
-          const offlineReady = await seedInitialIdeasIfFirstRun(localIdeas);
           if (active) {
-            setIdeas(offlineReady);
+            setIdeas(localIdeas);
             setIsLoading(false);
           }
           return;
@@ -152,21 +150,19 @@ export default function App() {
         }
 
         if (cloudIdeas === null) {
-          const fallbackReady = await seedInitialIdeasIfFirstRun(localIdeas);
           if (active) {
-            setIdeas(fallbackReady);
+            setIdeas(localIdeas);
             setIsLoading(false);
           }
           return;
         }
 
         if (cloudIdeas.length === 0) {
-          const readyIdeas = await seedInitialIdeasIfFirstRun(localIdeas);
-          if (readyIdeas.length > 0) {
-            void upsertCloudIdeas(user.id, readyIdeas);
+          if (localIdeas.length > 0) {
+            void upsertCloudIdeas(user.id, localIdeas);
           }
           if (active) {
-            setIdeas(readyIdeas);
+            setIdeas(localIdeas);
             setIsLoading(false);
           }
           return;
