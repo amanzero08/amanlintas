@@ -537,7 +537,6 @@ export default function App() {
       ? user.user_metadata.full_name.trim().split(/\s+/)[0]
       : user.email?.split('@')[0] ?? 'teman';
   const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
-  const isCleanCaptureHome = activeTab === 'capture' && selectedIdea === null;
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -626,7 +625,11 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-8">
+      <main
+        className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 ${
+          activeTab === 'settings' ? 'pt-5 pb-8' : 'pt-4 pb-2 md:pb-6'
+        }`}
+      >
         {activeTab === 'settings' ? (
           <div className="space-y-4">
             <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
@@ -648,12 +651,12 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             {/* Left / Primary Column */}
             <div
-              className={`lg:col-span-6 space-y-6 ${selectedIdea ? 'hidden lg:block' : 'block'
-                }`}
+              className={`lg:col-span-6 min-h-[calc(100dvh-4.75rem)] lg:min-h-[calc(100dvh-7rem)] flex flex-col justify-between gap-4 ${
+                selectedIdea ? 'hidden lg:flex' : 'flex'
+              }`}
             >
-              {activeTab === 'capture' && (
-                <div className="min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-9rem)] flex flex-col justify-between gap-4">
-                  {/* Warm, Calm Centered Greeting */}
+              <div className="flex-1 flex flex-col">
+                {activeTab === 'capture' && (
                   <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6">
                     <div className="space-y-1.5">
                       <h1 className="font-display text-2xl sm:text-[30px] sm:leading-[38px] font-bold tracking-tight text-ink">
@@ -664,29 +667,10 @@ export default function App() {
                       </p>
                     </div>
                   </div>
+                )}
 
-                  {/* Bottom Thumb-Zone Pill Composer (close above flat bottom nav) */}
-                  <section
-                    aria-label="Catat ide baru"
-                    className={`sticky bottom-0 z-20 pt-2 transition-all ${
-                      isComposerFocused ? 'pb-2' : 'pb-11 md:pb-2'
-                    }`}
-                  >
-                    <CaptureComposer
-                      variant="pill"
-                      inputRef={mainInputRef}
-                      gpsEnabled={settings.gpsEnabled}
-                      geoStatus={geoStatus}
-                      onWarmLocation={() => void warmLocation()}
-                      onFocusChange={setIsComposerFocused}
-                      onSave={(payload) => createAndSaveIdea(null, payload)}
-                    />
-                  </section>
-                </div>
-              )}
-
-              {activeTab === 'explore' && (
-                <section aria-label="Jelajah ide" className="space-y-4">
+                {activeTab === 'explore' && (
+                  <section aria-label="Jelajah ide" className="space-y-4">
                   <div className="relative">
                     <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -768,8 +752,29 @@ export default function App() {
                       })}
                     </div>
                   )}
-                </section>
-              )}
+                  </section>
+                )}
+              </div>
+
+              {/* Shared Bottom Thumb-Zone Pill Composer (Catat & Jelajah) */}
+              <section
+                aria-label="Catat ide baru"
+                className={`sticky z-20 pt-2 transition-all ${
+                  isComposerFocused
+                    ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+                    : 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-4'
+                }`}
+              >
+                <CaptureComposer
+                  variant="pill"
+                  inputRef={mainInputRef}
+                  gpsEnabled={settings.gpsEnabled}
+                  geoStatus={geoStatus}
+                  onWarmLocation={() => void warmLocation()}
+                  onFocusChange={setIsComposerFocused}
+                  onSave={(payload) => createAndSaveIdea(null, payload)}
+                />
+              </section>
             </div>
 
             {/* Right / Detail & Thought Tree Column */}
@@ -833,8 +838,8 @@ export default function App() {
         )}
       </main>
 
-      {/* Subtle Copyright Footnote (hidden on clean capture home) */}
-      {!isCleanCaptureHome && (
+      {/* Subtle Copyright Footnote (only on Pengaturan) */}
+      {activeTab === 'settings' && (
         <footer className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-2 pb-24 md:pb-8 text-center text-[13px] leading-[18px] text-ink-muted">
           <p>© {new Date().getFullYear()} Amanlintas · Setiap ide layak diselamatkan.</p>
         </footer>
@@ -852,8 +857,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Floating Dock / Navbar Pill (auto-hides while typing on capture) */}
-      {!(isCleanCaptureHome && isComposerFocused) && (
+      {/* Mobile Bottom Navigation (auto-hides while typing in main composer) */}
+      {!((activeTab === 'capture' || activeTab === 'explore') && selectedIdea === null && isComposerFocused) && (
         <FloatingDockNav
           items={navItems}
           activeId={activeTab}
