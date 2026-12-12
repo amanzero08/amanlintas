@@ -75,3 +75,4 @@ export const AppBootSkeleton: React.FC = () => (
     <span className="sr-only">Memuat ruang Anda…</span>
   </div>
 );
+

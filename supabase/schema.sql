@@ -14,7 +14,8 @@ create table if not exists public.ideas (
   lng double precision null,
   accuracy_m integer null,
   place_label text null,
-  ai_summary jsonb null
+  ai_summary jsonb null,
+  deleted_at timestamptz null
 );
 
 create index if not exists ideas_user_captured_idx
@@ -22,6 +23,10 @@ create index if not exists ideas_user_captured_idx
 
 create index if not exists ideas_parent_idx
   on public.ideas (parent_id);
+
+-- Tombstone untuk sinkronisasi penghapusan antar-perangkat.
+create index if not exists ideas_user_deleted_idx
+  on public.ideas (user_id, deleted_at);
 
 alter table public.ideas enable row level security;
 

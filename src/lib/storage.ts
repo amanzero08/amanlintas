@@ -355,21 +355,64 @@ export async function restoreSampleSeedIdeas(): Promise<Idea[]> {
   return await loadIdeas();
 }
 
-export async function replaceLocalIdeas(ideas: Idea[]): Promise<void> {
+export interface ReplaceLocalIdeasOptions {
+  /** Id yang memang harus dihapus (tombstone cloud / antrian hapus lokal). */
+  removeIds?: Iterable<string>;
+  /**
+   * Pertahankan ide lokal yang tidak ada di daftar baru. Dipakai saat sinkronisasi
+   * agar ide yang dibuat bersamaan dengan proses merge tidak ikut terhapus.
+   */
+  preserveUnlisted?: boolean;
+}
+
+export async function replaceLocalIdeas(
+  ideas: Idea[],
+  options?: ReplaceLocalIdeasOptions
+): Promise<Idea[]> {
+  const preserve = options?.preserveUnlisted ?? false;
+  const removeIds = new Set(options?.removeIds ?? []);
   try {
     const db = await openDatabase();
-    await new Promise<void>((resolve, reject) => {
+    return await new Promise<Idea[]>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      store.clear();
-      for (const idea of ideas) {
-        store.put(idea);
+      const writeIds = new Set(ideas.map((idea) => idea.id));
+      let preserved: Idea[] = [];
+
+      const writeAll = () => {
+        store.clear();
+        for (const idea of ideas) {
+          store.put(idea);
+        }
+        for (const extra of preserved) {
+          store.put(extra);
+        }
+      };
+
+      if (preserve) {
+        const req = store.getAll();
+        req.onsuccess = () => {
+          preserved = (req.result as Idea[]).filter(
+            (old) => !writeIds.has(old.id) && !removeIds.has(old.id)
+          );
+          writeAll();
+        };
+        req.onerror = () => reject(req.error);
+      } else {
+        writeAll();
       }
-      tx.oncomplete = () => resolve();
+
+      tx.oncomplete = () => resolve(preserved);
       tx.onerror = () => reject(tx.error);
     });
   } catch {
-    writeFallbackIdeas(ideas);
+    const preserved: Idea[] = preserve
+      ? readFallbackIdeas().filter(
+          (old) => !ideas.some((idea) => idea.id === old.id) && !removeIds.has(old.id)
+        )
+      : [];
+    writeFallbackIdeas([...ideas, ...preserved]);
+    return preserved;
   }
 }
 

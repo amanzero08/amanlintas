@@ -11,6 +11,8 @@ import {
   Trash2,
   Loader2,
   ChevronDown,
+  RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   deletePasskey,
@@ -29,6 +31,9 @@ interface SettingsAndPrivacyProps {
   userEmail: string | null;
   avatarUrl?: string | null;
   aiQuota: AiQuotaInfo | null;
+  isOnline: boolean;
+  pendingSyncCount: number;
+  onFlushSync: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onUpdateSettings: (next: AppSettings) => void;
   onImportJson: (rawItems: unknown[]) => Promise<number>;
@@ -42,6 +47,9 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   userEmail,
   avatarUrl,
   aiQuota,
+  isOnline,
+  pendingSyncCount,
+  onFlushSync,
   onSignOut,
   onUpdateSettings,
   onImportJson,
@@ -51,16 +59,43 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [confirmSeedRestore, setConfirmSeedRestore] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [isPasskeyOpen, setIsPasskeyOpen] = useState(false);
   const [isPasskeyBusy, setIsPasskeyBusy] = useState(false);
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null);
   const passkeySupported = isPasskeySupported();
+  const hasPendingSync = pendingSyncCount > 0;
 
   useEffect(() => {
     if (!passkeySupported) return;
     void listPasskeys().then(setPasskeys);
   }, [passkeySupported]);
+
+  useEffect(() => {
+    if (confirmSignOut && isOnline && !hasPendingSync) {
+      setConfirmSignOut(false);
+    }
+  }, [confirmSignOut, hasPendingSync, isOnline]);
+
+  const handleRequestSignOut = () => {
+    if (!isOnline || hasPendingSync) {
+      setConfirmSignOut(true);
+      return;
+    }
+    void onSignOut();
+  };
+
+  const handleSyncNow = async () => {
+    if (isSyncing || !isOnline) return;
+    setIsSyncing(true);
+    try {
+      await onFlushSync();
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   const handleRegisterPasskey = async () => {
     if (isPasskeyBusy) return;
@@ -172,13 +207,58 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
 
           <button
             type="button"
-            onClick={() => void onSignOut()}
+            onClick={handleRequestSignOut}
             className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-pill border border-line-strong text-xs font-medium text-ink hover:bg-subtle transition-colors shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span>Keluar</span>
           </button>
         </div>
+
+        {confirmSignOut && (
+          <div className="px-4 sm:px-5 py-3.5 bg-danger-bg/50 space-y-2.5">
+            <div className="flex items-start gap-2 text-xs leading-relaxed">
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+              <p className="text-ink-soft">
+                {hasPendingSync
+                  ? `Ada ${pendingSyncCount} perubahan yang belum tersinkron. Jika keluar sekarang, salinan lokal di perangkat ini akan dihapus dan perubahan tersebut bisa hilang.`
+                  : 'Anda sedang offline. Salinan lokal di perangkat ini akan dihapus dan baru bisa diakses lagi setelah masuk saat online.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isOnline && hasPendingSync && (
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => void handleSyncNow()}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-pill bg-accent hover:bg-accent-hover text-accent-fg text-xs font-semibold disabled:opacity-45 cursor-pointer"
+                >
+                  {isSyncing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>Sinkronkan dulu</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-pill bg-danger text-danger-fg text-xs font-semibold hover:opacity-90 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Tetap keluar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(false)}
+                className="min-h-[34px] px-3 rounded-pill border border-line-strong bg-surface text-xs font-medium text-ink-soft hover:bg-subtle cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Avatar Tone Row */}
         {!avatarUrl && (
@@ -378,6 +458,36 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
           <p className="text-xs text-ink-muted leading-relaxed">
             Tersimpan lokal untuk akses offline dan tersinkron ke akun Anda.
           </p>
+          <p
+            className={`text-xs leading-relaxed ${
+              hasPendingSync ? 'text-warning font-medium' : 'text-ink-muted'
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            {!isOnline
+              ? hasPendingSync
+                ? `Offline — ${pendingSyncCount} perubahan menunggu sinkron otomatis saat online.`
+                : 'Offline — perubahan akan disinkronkan otomatis saat online.'
+              : hasPendingSync
+                ? `${pendingSyncCount} perubahan menunggu sinkron.`
+                : 'Semua perubahan sudah tersinkron.'}
+          </p>
+          {isOnline && hasPendingSync && (
+            <button
+              type="button"
+              disabled={isSyncing}
+              onClick={() => void handleSyncNow()}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 rounded-pill bg-tint text-accent-text text-xs font-medium hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer"
+            >
+              {isSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>{isSyncing ? 'Menyinkronkan…' : 'Sinkronkan sekarang'}</span>
+            </button>
+          )}
         </div>
 
         <PWAInstallButton variant="card" />

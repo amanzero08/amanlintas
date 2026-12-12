@@ -47,14 +47,21 @@ import {
   updateIdeaFields,
 } from './lib/storage';
 import {
-  deleteCloudIdeaCascade,
-  fetchCloudIdeas,
+  fetchCloudIdeaSnapshot,
   fetchCloudSettings,
+  flushPendingSync,
   normalizeIdeaUuids,
-  updateCloudIdeaFields,
-  upsertCloudIdeas,
   upsertCloudSettings,
 } from './lib/supabaseSync';
+import { mergeLocalAndCloudForSync } from './lib/syncMerge';
+import {
+  clearSyncQueue,
+  getDirtyIdeaIds,
+  getPendingDeleteIds,
+  getPendingSyncCount,
+  markIdeasDeleted,
+  markIdeasDirty,
+} from './lib/syncQueue';
 import type { AiQuotaInfo, AppSettings, GeoFix, Idea, IdeaSource } from './types/idea';
 
 type ActiveTab = 'capture' | 'explore' | 'settings';
@@ -72,6 +79,7 @@ export default function App() {
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [aiQuota, setAiQuota] = useState<AiQuotaInfo | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(() => getPendingSyncCount());
 
   const isOnline = useOnlineStatus();
   const {
@@ -102,11 +110,51 @@ export default function App() {
     }, 3400);
   }, []);
 
+  const refreshPendingSync = useCallback(() => {
+    setPendingSyncCount(getPendingSyncCount());
+  }, []);
+
+  const flushSyncNow = useCallback(async (): Promise<number> => {
+    if (!user) {
+      const remaining = getPendingSyncCount();
+      setPendingSyncCount(remaining);
+      return remaining;
+    }
+    const remaining = await flushPendingSync(user.id);
+    setPendingSyncCount(remaining);
+    return remaining;
+  }, [user]);
+
+  const scheduleSync = useCallback(() => {
+    refreshPendingSync();
+    void flushSyncNow();
+  }, [flushSyncNow, refreshPendingSync]);
+
+  const markDirtyAndSync = useCallback(
+    (ids: string[]) => {
+      markIdeasDirty(ids);
+      scheduleSync();
+    },
+    [scheduleSync]
+  );
+
+  const handleFlushSync = useCallback(async () => {
+    const remaining = await flushSyncNow();
+    if (remaining === 0) {
+      showToast('Semua perubahan sudah tersinkron.');
+    } else if (!navigator.onLine) {
+      showToast('Masih offline. Perubahan tetap tersimpan di perangkat.');
+    } else {
+      showToast('Sebagian perubahan belum tersinkron. Akan dicoba lagi otomatis.');
+    }
+  }, [flushSyncNow, showToast]);
+
   useEffect(() => {
     if (!user) {
       setIdeas([]);
       setSelectedIdeaId(null);
       setIsLoading(false);
+      setPendingSyncCount(0);
       return;
     }
 
@@ -116,25 +164,26 @@ export default function App() {
     const syncUserWorkspace = async () => {
       try {
         const rawLocal = await loadIdeas();
-        const { normalized: localIdeas, changed } = normalizeIdeaUuids(rawLocal);
+        const { normalized: initialLocal, changed } = normalizeIdeaUuids(rawLocal);
         if (changed) {
-          await replaceLocalIdeas(localIdeas);
+          await replaceLocalIdeas(initialLocal);
         }
 
-        if (active && localIdeas.length > 0) {
-          setIdeas(localIdeas);
+        if (active && initialLocal.length > 0) {
+          setIdeas(initialLocal);
         }
 
         if (!navigator.onLine) {
           if (active) {
-            setIdeas(localIdeas);
+            setIdeas(initialLocal);
             setIsLoading(false);
           }
+          setPendingSyncCount(getPendingSyncCount());
           return;
         }
 
-        const [cloudIdeas, cloudSettings, quota] = await Promise.all([
-          fetchCloudIdeas(user.id),
+        const [snapshot, cloudSettings, quota] = await Promise.all([
+          fetchCloudIdeaSnapshot(user.id),
           fetchCloudSettings(user.id),
           fetchAiQuota(),
         ]);
@@ -151,48 +200,64 @@ export default function App() {
           void upsertCloudSettings(user.id, loadSettings());
         }
 
-        if (cloudIdeas === null) {
+        if (snapshot === null) {
           if (active) {
-            setIdeas(localIdeas);
+            setIdeas(initialLocal);
             setIsLoading(false);
           }
+          setPendingSyncCount(getPendingSyncCount());
           return;
         }
 
-        if (cloudIdeas.length === 0) {
-          if (localIdeas.length > 0) {
-            void upsertCloudIdeas(user.id, localIdeas);
-          }
-          if (active) {
-            setIdeas(localIdeas);
-            setIsLoading(false);
-          }
-          return;
+        // Baca ulang setelah fetch agar ide yang dibuat selama menunggu
+        // (atau perubahan lain) tidak tertimpa hasil merge.
+        const latestRaw = await loadIdeas();
+        const { normalized: latestLocal, changed: latestChanged } = normalizeIdeaUuids(latestRaw);
+        if (latestChanged) {
+          await replaceLocalIdeas(latestLocal);
         }
 
-        const cloudIds = new Set(cloudIdeas.map((item) => item.id));
-        const localOnly = localIdeas.filter((item) => !cloudIds.has(item.id));
-        if (localOnly.length > 0) {
-          void upsertCloudIdeas(user.id, localOnly);
-        }
+        const dirtyIds = new Set(getDirtyIdeaIds());
+        const pendingDeleteIds = new Set(getPendingDeleteIds());
+        const { merged, toUpload } = mergeLocalAndCloudForSync({
+          local: latestLocal,
+          cloud: snapshot.ideas,
+          cloudDeletedAt: snapshot.deletedAtById,
+          dirtyIds,
+          pendingDeleteIds,
+        });
 
-        const merged = [...localOnly, ...cloudIdeas].sort(
-          (a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime()
-        );
-        await replaceLocalIdeas(merged);
+        const preserved = await replaceLocalIdeas(merged, {
+          preserveUnlisted: true,
+          removeIds: [...Object.keys(snapshot.deletedAtById), ...pendingDeleteIds],
+        });
+        if (preserved.length > 0) {
+          markIdeasDirty(preserved.map((idea) => idea.id));
+        }
+        const nextIdeas =
+          preserved.length > 0
+            ? [...preserved, ...merged].sort(
+                (a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime()
+              )
+            : merged;
         if (active) {
-          setIdeas(merged);
+          setIdeas(nextIdeas);
           setIsLoading(false);
         }
+
+        if (toUpload.length > 0) {
+          markIdeasDirty(toUpload.map((idea) => idea.id));
+        }
+        setPendingSyncCount(getPendingSyncCount());
+        const remaining = await flushPendingSync(user.id);
+        if (active) setPendingSyncCount(remaining);
       } catch {
         if (active) setIsLoading(false);
+        setPendingSyncCount(getPendingSyncCount());
       }
     };
 
     void syncUserWorkspace();
-
-    const userAvatarUrl =
-      typeof user.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null;
 
     return () => {
       active = false;
@@ -252,27 +317,36 @@ export default function App() {
   );
 
   const handleSignOut = useCallback(async () => {
+    // Kesempatan terakhir untuk menyelamatkan perubahan sebelum cache lokal
+    // dihapus. Kegagalan tidak memblokir logout; konfirmasi sudah dilakukan
+    // di halaman Pengaturan.
+    if (user && navigator.onLine) {
+      await flushPendingSync(user.id);
+    }
     setSelectedIdeaId(null);
     setIdeas([]);
     setAiQuota(null);
     await clearLocalIdeas();
+    clearSyncQueue();
+    setPendingSyncCount(0);
     await signOut();
-  }, [signOut]);
+  }, [signOut, user]);
 
   const enrichPlaceInBackground = useCallback(
     async (ideaId: string, lat: number, lng: number) => {
       if (!settings.reverseGeocodeEnabled || !navigator.onLine) return;
       const label = await reverseGeocode(lat, lng);
       if (!label) return;
-      const updated = await updateIdeaFields(ideaId, { placeLabel: label });
+      const updated = await updateIdeaFields(ideaId, {
+        placeLabel: label,
+        updatedAt: new Date().toISOString(),
+      });
       if (updated) {
         setIdeas((prev) => prev.map((item) => (item.id === ideaId ? updated : item)));
-        if (user) {
-          void updateCloudIdeaFields(user.id, ideaId, { placeLabel: label });
-        }
+        markDirtyAndSync([ideaId]);
       }
     },
-    [settings.reverseGeocodeEnabled, user]
+    [markDirtyAndSync, settings.reverseGeocodeEnabled]
   );
 
   const createAndSaveIdea = useCallback(
@@ -298,9 +372,7 @@ export default function App() {
 
       await saveIdea(newIdea);
       setIdeas((prev) => [newIdea, ...prev]);
-      if (user) {
-        void upsertCloudIdeas(user.id, [newIdea]);
-      }
+      markDirtyAndSync([newIdea.id]);
 
       if (!navigator.onLine) {
         showToast('Tidak ada koneksi. Ide Anda tetap tersimpan aman di perangkat.');
@@ -324,16 +396,11 @@ export default function App() {
             lat: fix.lat,
             lng: fix.lng,
             accuracyM: fix.accuracyM,
+            updatedAt: new Date().toISOString(),
           });
           if (patched) {
             setIdeas((prev) => prev.map((item) => (item.id === newIdea.id ? patched : item)));
-            if (user) {
-              void updateCloudIdeaFields(user.id, newIdea.id, {
-                lat: fix.lat,
-                lng: fix.lng,
-                accuracyM: fix.accuracyM,
-              });
-            }
+            markDirtyAndSync([newIdea.id]);
             void enrichPlaceInBackground(newIdea.id, fix.lat, fix.lng);
           }
         });
@@ -345,9 +412,9 @@ export default function App() {
       getImmediateFix,
       ideas,
       inflightPromiseRef,
+      markDirtyAndSync,
       settings.gpsEnabled,
       showToast,
-      user,
       warmLocation,
     ]
   );
@@ -357,24 +424,20 @@ export default function App() {
     const updated = await updateIdeaFields(id, { content, updatedAt });
     if (updated) {
       setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      if (user) {
-        void updateCloudIdeaFields(user.id, id, { content, updatedAt });
-      }
+      markDirtyAndSync([id]);
       showToast('Perubahan disimpan.');
     }
-  }, [showToast, user]);
+  }, [markDirtyAndSync, showToast]);
 
   const handleUpdatePlaceLabel = useCallback(async (id: string, placeLabel: string | null) => {
     const updatedAt = new Date().toISOString();
     const updated = await updateIdeaFields(id, { placeLabel, updatedAt });
     if (updated) {
       setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      if (user) {
-        void updateCloudIdeaFields(user.id, id, { placeLabel, updatedAt });
-      }
+      markDirtyAndSync([id]);
       showToast('Nama tempat diperbarui.');
     }
-  }, [showToast, user]);
+  }, [markDirtyAndSync, showToast]);
 
   const handleDeleteCascade = useCallback(
     async (id: string) => {
@@ -384,12 +447,11 @@ export default function App() {
       setSelectedIdeaId((prevSelected) =>
         prevSelected && deletedSet.has(prevSelected) ? null : prevSelected
       );
-      if (user) {
-        void deleteCloudIdeaCascade(user.id, deletedIds);
-      }
+      markIdeasDeleted(deletedIds);
+      scheduleSync();
       showToast('Catatan dihapus.');
     },
-    [showToast, user]
+    [scheduleSync, showToast]
   );
 
   const handleImportJson = useCallback(async (rawItems: unknown[]) => {
@@ -400,20 +462,20 @@ export default function App() {
       await replaceLocalIdeas(normalized);
     }
     setIdeas(normalized);
-    if (user && normalized.length > 0) {
-      void upsertCloudIdeas(user.id, normalized);
+    if (normalized.length > 0) {
+      markDirtyAndSync(normalized.map((idea) => idea.id));
     }
     return count;
-  }, [user]);
+  }, [markDirtyAndSync]);
 
   const handleRestoreSeeds = useCallback(async () => {
     const refreshed = await restoreSampleSeedIdeas();
     setIdeas(refreshed);
-    if (user && refreshed.length > 0) {
-      void upsertCloudIdeas(user.id, refreshed);
+    if (refreshed.length > 0) {
+      markDirtyAndSync(refreshed.map((idea) => idea.id));
     }
     showToast('Catatan contoh dimuat.');
-  }, [showToast, user]);
+  }, [markDirtyAndSync, showToast]);
 
   const handleSummarizeIdea = useCallback(
     async (id: string) => {
@@ -434,9 +496,7 @@ export default function App() {
         const updated = await updateIdeaFields(id, { aiSummary, updatedAt });
         if (updated) {
           setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
-          if (user) {
-            void updateCloudIdeaFields(user.id, id, { aiSummary, updatedAt });
-          }
+          markDirtyAndSync([id]);
           showToast('Ringkasan ide tersimpan.');
         }
       } catch (err) {
@@ -446,18 +506,19 @@ export default function App() {
         throw err;
       }
     },
-    [ideas, showToast, user]
+    [ideas, markDirtyAndSync, showToast]
   );
 
   const handleClearSummary = useCallback(async (id: string) => {
-    const updated = await updateIdeaFields(id, { aiSummary: null });
+    const updated = await updateIdeaFields(id, {
+      aiSummary: null,
+      updatedAt: new Date().toISOString(),
+    });
     if (updated) {
       setIdeas((prev) => prev.map((item) => (item.id === id ? updated : item)));
-      if (user) {
-        void updateCloudIdeaFields(user.id, id, { aiSummary: null });
-      }
+      markDirtyAndSync([id]);
     }
-  }, [user]);
+  }, [markDirtyAndSync]);
 
   const rootIdeas = useMemo(() => {
     return ideas
@@ -655,6 +716,9 @@ export default function App() {
                 userEmail={user.email ?? null}
                 avatarUrl={userAvatarUrl}
                 aiQuota={aiQuota}
+                isOnline={isOnline}
+                pendingSyncCount={pendingSyncCount}
+                onFlushSync={handleFlushSync}
                 onSignOut={handleSignOut}
                 onUpdateSettings={handleUpdateSettings}
                 onImportJson={handleImportJson}

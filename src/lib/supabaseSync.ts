@@ -1,5 +1,14 @@
 import type { AppSettings, AvatarTone, Idea, IdeaSummary } from '../types/idea';
+import { loadIdeas } from './storage';
 import { supabase } from './supabase';
+import {
+  clearDirtyIdeas,
+  clearPendingDeletes,
+  getDirtyIdeaIds,
+  getPendingDeleteIds,
+  getPendingSyncCount,
+  markIdeasDirty,
+} from './syncQueue';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,6 +26,7 @@ interface IdeaRow {
   accuracy_m: number | null;
   place_label: string | null;
   ai_summary: IdeaSummary | null;
+  deleted_at?: string | null;
 }
 
 interface UserSettingsRow {
@@ -120,7 +130,13 @@ function groupByDepth(ideas: Idea[]): Idea[][] {
     .map((d) => buckets.get(d)!);
 }
 
-export async function fetchCloudIdeas(userId: string): Promise<Idea[] | null> {
+export interface CloudIdeaSnapshot {
+  ideas: Idea[];
+  /** id ide -> waktu soft-delete (tombstone) di cloud. */
+  deletedAtById: Record<string, string>;
+}
+
+export async function fetchCloudIdeaSnapshot(userId: string): Promise<CloudIdeaSnapshot | null> {
   if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return null;
   const { data, error } = await supabase
     .from('ideas')
@@ -131,7 +147,22 @@ export async function fetchCloudIdeas(userId: string): Promise<Idea[] | null> {
   if (error || !data) {
     return null;
   }
-  return (data as IdeaRow[]).map(rowToIdea);
+
+  const ideas: Idea[] = [];
+  const deletedAtById: Record<string, string> = {};
+  for (const row of data as IdeaRow[]) {
+    if (row.deleted_at) {
+      deletedAtById[row.id] = row.deleted_at;
+    } else {
+      ideas.push(rowToIdea(row));
+    }
+  }
+  return { ideas, deletedAtById };
+}
+
+export async function fetchCloudIdeas(userId: string): Promise<Idea[] | null> {
+  const snapshot = await fetchCloudIdeaSnapshot(userId);
+  return snapshot ? snapshot.ideas : null;
 }
 
 export async function upsertCloudIdeas(userId: string, ideas: Idea[]): Promise<boolean> {
@@ -180,17 +211,92 @@ export async function updateCloudIdeaFields(
   return !error;
 }
 
-export async function deleteCloudIdeaCascade(userId: string, ids: string[]): Promise<boolean> {
+/**
+ * Soft-delete: baris tetap ada sebagai tombstone agar perangkat lain tidak
+ * meng-upload ulang ide yang sudah dihapus.
+ */
+export async function softDeleteCloudIdeas(userId: string, ids: string[]): Promise<boolean> {
   if (!supabase || ids.length === 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return false;
   }
+  const now = new Date().toISOString();
   const { error } = await supabase
     .from('ideas')
-    .delete()
+    .update({ deleted_at: now, updated_at: now })
     .eq('user_id', userId)
     .in('id', ids);
 
   return !error;
+}
+
+let flushInFlight: Promise<number> | null = null;
+
+/**
+ * Kirim antrian tertunda ke cloud. Aman dipanggil berkali-kali; hanya satu
+ * proses yang berjalan pada satu waktu. Mengembalikan sisa item tertunda.
+ */
+export async function flushPendingSync(userId: string): Promise<number> {
+  if (flushInFlight) return flushInFlight;
+
+  const run = async (): Promise<number> => {
+    if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return getPendingSyncCount();
+    }
+
+    // Ulangi beberapa kali jika ada perubahan baru yang masuk saat proses
+    // berjalan. Berhenti jika tidak ada kemajuan (mis. server menolak) agar
+    // tidak menjadi loop tanpa akhir.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const before = getPendingSyncCount();
+      if (before === 0) break;
+
+      const pendingDeletes = getPendingDeleteIds();
+      if (pendingDeletes.length > 0) {
+        const ok = await softDeleteCloudIdeas(userId, pendingDeletes);
+        if (ok) clearPendingDeletes(pendingDeletes);
+      }
+
+      const dirtyIds = getDirtyIdeaIds();
+      if (dirtyIds.length > 0) {
+        const localIdeas = await loadIdeas();
+        const localById = new Map(localIdeas.map((idea) => [idea.id, idea]));
+        const items: Idea[] = [];
+        const missing: string[] = [];
+
+        for (const id of dirtyIds) {
+          const idea = localById.get(id);
+          if (idea) {
+            items.push(idea);
+          } else {
+            missing.push(id);
+          }
+        }
+
+        if (missing.length > 0) {
+          clearDirtyIdeas(missing);
+        }
+
+        if (items.length > 0) {
+          const ok = await upsertCloudIdeas(userId, items);
+          if (ok) {
+            clearDirtyIdeas(items.map((idea) => idea.id));
+          } else {
+            // Tetap antri agar dicoba lagi saat koneksi berikutnya.
+            markIdeasDirty(items.map((idea) => idea.id));
+          }
+        }
+      }
+
+      if (getPendingSyncCount() >= before) break;
+    }
+
+    return getPendingSyncCount();
+  };
+
+  flushInFlight = run().finally(() => {
+    flushInFlight = null;
+  });
+  return flushInFlight;
 }
 
 const VALID_AVATAR_TONES: AvatarTone[] = ['indigo', 'mint', 'slate', 'subtle', 'success'];
