@@ -1,4 +1,5 @@
 import type { Idea } from '../types/idea';
+import { sanitizeIdeaParentLinks } from './ideaTree';
 
 export interface MergeForSyncParams {
   local: Idea[];
@@ -81,5 +82,26 @@ export function mergeLocalAndCloudForSync({
     (a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime()
   );
 
-  return { merged: mergedList, toUpload };
+  // Induk bisa saja sudah berupa tombstone di cloud sementara cabangnya masih
+  // lokal. Angkat cabang yatim menjadi akar agar tidak hilang dari UI, lalu
+  // masukkan ke antrian upload supaya perbaikan ikut tersinkron.
+  const disallowedParentIds = new Set<string>([
+    ...pendingDeleteIds,
+    ...Object.keys(cloudDeletedAt),
+  ]);
+  const sanitized = sanitizeIdeaParentLinks(mergedList, disallowedParentIds);
+
+  if (sanitized.changed) {
+    const uploadIds = new Set(toUpload.map((idea) => idea.id));
+    const sanitizedById = new Map(sanitized.ideas.map((idea) => [idea.id, idea]));
+    for (const id of sanitized.reparentedIds) {
+      const idea = sanitizedById.get(id);
+      if (idea && !uploadIds.has(id)) {
+        toUpload.push(idea);
+        uploadIds.add(id);
+      }
+    }
+  }
+
+  return { merged: sanitized.ideas, toUpload };
 }

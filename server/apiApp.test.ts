@@ -122,6 +122,15 @@ describe('apiApp integration', () => {
     expect(res.status).toBe(401);
   });
 
+  it('sets conservative security headers and hides the server signature', async () => {
+    const res = await originalFetch(`${baseUrl}/api/ai-quota`);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(res.headers.get('permissions-policy')).toContain('geolocation=(self)');
+    expect(res.headers.get('x-powered-by')).toBeNull();
+  });
+
   it('validates coordinates and caches reverse-geocode responses', async () => {
     const badRes = await originalFetch(`${baseUrl}/api/reverse-geocode?lat=999&lng=106.8`, {
       headers: { Authorization: 'Bearer valid-token' },

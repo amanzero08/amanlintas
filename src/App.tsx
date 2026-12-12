@@ -307,6 +307,13 @@ export default function App() {
     [user]
   );
 
+  // Callback stabil agar focus trap tidak di-reset setiap render App.
+  const handleCloseOnboarding = useCallback(() => dismissOnboarding(false), [dismissOnboarding]);
+  const handleStartCaptureFromOnboarding = useCallback(
+    () => dismissOnboarding(true),
+    [dismissOnboarding]
+  );
+
   const handleUpdateSettings = useCallback(
     (next: AppSettings) => {
       setSettings(next);
@@ -976,8 +983,8 @@ export default function App() {
       {/* New-User Quiet Onboarding Modal */}
       <OnboardingModal
         open={showOnboarding}
-        onClose={() => dismissOnboarding(false)}
-        onStartCapture={() => dismissOnboarding(true)}
+        onClose={handleCloseOnboarding}
+        onStartCapture={handleStartCaptureFromOnboarding}
       />
 
       {/* Mobile Bottom Navigation (auto-hides while typing in composer) */}

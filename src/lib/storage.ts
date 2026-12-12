@@ -1,4 +1,5 @@
 import type { AppSettings, AvatarTone, Idea } from '../types/idea';
+import { sanitizeIdeaParentLinks } from './ideaTree';
 import { buildSeedIdeas } from './seedIdeas';
 
 const DB_NAME = 'amanlintas_db';
@@ -246,23 +247,27 @@ export async function importIdeas(rawItems: unknown[]): Promise<number> {
 
   if (validIdeas.length === 0) return 0;
 
+  // Cadangan bisa saja tidak lengkap (induk hilang) atau rusak (siklus).
+  // Angkat ide yatim menjadi akar agar tidak "hilang" dari daftar Jelajah.
+  const { ideas: safeIdeas } = sanitizeIdeaParentLinks(validIdeas);
+
   try {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      for (const idea of validIdeas) {
+      for (const idea of safeIdeas) {
         store.put(idea);
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   } catch {
-    const importedIds = new Set(validIdeas.map((idea) => idea.id));
+    const importedIds = new Set(safeIdeas.map((idea) => idea.id));
     const current = readFallbackIdeas().filter((item) => !importedIds.has(item.id));
-    writeFallbackIdeas([...validIdeas, ...current]);
+    writeFallbackIdeas([...safeIdeas, ...current]);
   }
-  return validIdeas.length;
+  return safeIdeas.length;
 }
 
 const VALID_AVATAR_TONES: AvatarTone[] = ['indigo', 'mint', 'slate', 'subtle', 'success'];

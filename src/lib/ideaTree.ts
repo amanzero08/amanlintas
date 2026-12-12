@@ -225,6 +225,95 @@ export function getIdeaActivityInfo(
   return { lastActivityMs: maxMs, lastActivityIso: maxIso, wasEdited };
 }
 
+export interface SanitizedParentLinks {
+  ideas: Idea[];
+  changed: boolean;
+  /** Ide yang induknya dilepas (diangkat menjadi akar) karena tidak valid. */
+  reparentedIds: string[];
+}
+
+/**
+ * Pastikan setiap `parentId` menunjuk ide yang benar-benar ada, bukan dirinya
+ * sendiri, bukan ide yang sedang dihapus, dan tidak membentuk siklus.
+ *
+ * Ide yang kehilangan induk diangkat menjadi akar — bukan disembunyikan — agar
+ * tetap muncul di Jelajah. Ini penting saat sinkronisasi: perangkat lain bisa
+ * saja sudah menghapus induknya (tombstone) sementara cabang baru masih lokal.
+ */
+export function sanitizeIdeaParentLinks(
+  ideas: Idea[],
+  disallowedParentIds: ReadonlySet<string> = new Set()
+): SanitizedParentLinks {
+  const byId = new Set<string>();
+  for (const idea of ideas) {
+    byId.add(idea.id);
+  }
+
+  const parentOf = new Map<string, string | null>();
+  const reparented = new Set<string>();
+
+  for (const idea of ideas) {
+    const parentId = idea.parentId;
+    if (!parentId) {
+      parentOf.set(idea.id, null);
+      continue;
+    }
+    if (parentId === idea.id || !byId.has(parentId) || disallowedParentIds.has(parentId)) {
+      parentOf.set(idea.id, null);
+      reparented.add(idea.id);
+      continue;
+    }
+    parentOf.set(idea.id, parentId);
+  }
+
+  // Putus siklus dan rantai yang terlalu dalam. `safe` bertindak sebagai cache
+  // agar setiap rantai hanya ditelusuri sekali.
+  const safe = new Set<string>();
+  for (const idea of ideas) {
+    if (safe.has(idea.id)) continue;
+
+    const path: string[] = [];
+    const indexInPath = new Map<string, number>();
+    let cursor: string | null = idea.id;
+
+    while (cursor && !safe.has(cursor)) {
+      const seenAt = indexInPath.get(cursor);
+      if (seenAt !== undefined) {
+        // Siklus: lepaskan simpul tempat siklus kembali bertemu.
+        parentOf.set(cursor, null);
+        reparented.add(cursor);
+        break;
+      }
+      if (path.length >= 1000) {
+        parentOf.set(cursor, null);
+        reparented.add(cursor);
+        break;
+      }
+      indexInPath.set(cursor, path.length);
+      path.push(cursor);
+      cursor = parentOf.get(cursor) ?? null;
+    }
+
+    for (const nodeId of path) {
+      safe.add(nodeId);
+    }
+  }
+
+  if (reparented.size === 0) {
+    return { ideas, changed: false, reparentedIds: [] };
+  }
+
+  return {
+    ideas: ideas.map((idea) =>
+      reparented.has(idea.id) && idea.parentId !== null
+        ? { ...idea, parentId: null }
+        : idea
+    ),
+    changed: true,
+    reparentedIds: Array.from(reparented),
+  };
+}
+
 export interface DescendantEntry {
   idea: Idea;
   depth: number;

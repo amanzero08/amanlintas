@@ -9,6 +9,7 @@ import {
   getAncestors,
   getDirectChildren,
   getIdeaActivityInfo,
+  sanitizeIdeaParentLinks,
 } from './ideaTree';
 
 function makeIdea(overrides: Partial<Idea> & { id: string }): Idea {
@@ -125,6 +126,40 @@ describe('ideaTree', () => {
       updatedAt: '2026-01-01T10:02:00.000Z',
     });
     expect(getIdeaActivityInfo([edited], 'edited').wasEdited).toBe(true);
+  });
+
+  it('sanitizes missing parents, self-references, disallowed parents, and cycles', () => {
+    const orphan = makeIdea({ id: 'orphan', parentId: 'missing' });
+    const selfRef = makeIdea({ id: 'self', parentId: 'self' });
+    const disallowed = makeIdea({ id: 'disallowed-child', parentId: 'tombstone' });
+    const cycleA = makeIdea({ id: 'cycle-a', parentId: 'cycle-b' });
+    const cycleB = makeIdea({ id: 'cycle-b', parentId: 'cycle-a' });
+    const valid = makeIdea({ id: 'valid-child', parentId: 'orphan' });
+
+    const result = sanitizeIdeaParentLinks(
+      [orphan, selfRef, disallowed, cycleA, cycleB, valid],
+      new Set(['tombstone'])
+    );
+
+    expect(result.changed).toBe(true);
+    expect(new Set(result.reparentedIds)).toEqual(
+      new Set(['orphan', 'self', 'disallowed-child', 'cycle-a'])
+    );
+
+    const byId = new Map(result.ideas.map((idea) => [idea.id, idea]));
+    expect(byId.get('orphan')?.parentId).toBeNull();
+    expect(byId.get('self')?.parentId).toBeNull();
+    expect(byId.get('disallowed-child')?.parentId).toBeNull();
+    expect(byId.get('cycle-a')?.parentId).toBeNull();
+    expect(byId.get('cycle-b')?.parentId).toBe('cycle-a');
+    expect(byId.get('valid-child')?.parentId).toBe('orphan');
+  });
+
+  it('leaves a healthy tree untouched (same object references)', () => {
+    const result = sanitizeIdeaParentLinks(tree);
+    expect(result.changed).toBe(false);
+    expect(result.reparentedIds).toEqual([]);
+    expect(result.ideas).toBe(tree);
   });
 });
 

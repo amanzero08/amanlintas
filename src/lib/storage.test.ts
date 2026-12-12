@@ -99,6 +99,19 @@ describe('storage (localStorage fallback in Node)', () => {
     expect(loaded.map((i) => i.id)).toEqual(['ok-1']);
   });
 
+  it('promotes imported ideas with missing parents to root', async () => {
+    const count = await importIdeas([
+      makeIdea('orphan', 'missing-parent', 1),
+      makeIdea('self', 'self', 2),
+    ]);
+    expect(count).toBe(2);
+
+    const loaded = await loadIdeas();
+    const byId = new Map(loaded.map((idea) => [idea.id, idea]));
+    expect(byId.get('orphan')?.parentId).toBeNull();
+    expect(byId.get('self')?.parentId).toBeNull();
+  });
+
   it('preserves unlisted ideas during replaceLocalIdeas unless in removeIds', async () => {
     await saveIdea(makeIdea('local-only', null, 1));
     await saveIdea(makeIdea('to-remove', null, 2));

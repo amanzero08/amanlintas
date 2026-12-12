@@ -32,10 +32,22 @@
    - Opsional: `GEOCODE_BASE_URL`, `GEOCODE_API_KEY`, `NOMINATIM_USER_AGENT`, `NOMINATIM_EMAIL`
 
 3. **Siapkan skema Supabase:**
-   Jalankan file SQL berikut di **Supabase Dashboard → SQL Editor** secara berurutan:
-   - `supabase/schema.sql`
-   - `supabase/schema_ideas_parent.sql`
-   - `supabase/schema_rate_limit.sql`
+   Jalankan file SQL di **Supabase Dashboard → SQL Editor** secara berurutan.
+
+   Untuk **database baru**:
+   1. `supabase/schema.sql` — tabel `ideas` & `user_settings`, RLS, integritas pohon, tombstone.
+   2. `supabase/schema_ai_usage.sql` — kuota ringkasan AI, langganan, dan fungsi refund.
+   3. `supabase/schema_passkeys.sql` — kredensial & tantangan WebAuthn.
+   4. `supabase/schema_rate_limit.sql` — pembatas laju lintas instance.
+   5. `supabase/schema_avatar_tone.sql` — kolom `avatar_tone`.
+
+   Untuk **database yang sudah berjalan**, jalankan migrasi yang belum pernah
+   dijalankan (cukup sekali; skrip baseline tidak semuanya idempoten):
+   `schema_ideas_parent.sql` → `schema_soft_delete.sql` → `schema_ai_usage.sql` →
+   `schema_ai_quota_refund.sql` → `schema_passkeys.sql` → `schema_passkey_email.sql` →
+   `schema_rate_limit.sql` → `schema_avatar_tone.sql`.
+
+   Rincian dan catatan urutan ada di [`supabase/README.md`](supabase/README.md).
 
 4. **Jalankan server pengembangan:**
    ```bash

@@ -331,7 +331,15 @@ function getNominatimUserAgent(): string {
 
 export function createApiApp(): express.Express {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self), camera=()');
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
 
   const summarizeLimiter = createRateLimiter('summarize', 15, 60_000);
@@ -343,6 +351,15 @@ export function createApiApp(): express.Express {
     console.warn(
       'NOMINATIM_USER_AGENT belum diatur. Setel dengan kontak aplikasi sesuai kebijakan Nominatim.'
     );
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    const configuredOrigin = (process.env.WEBAUTHN_ORIGIN || process.env.APP_URL || '').trim();
+    if (!configuredOrigin || configuredOrigin === 'MY_APP_URL') {
+      console.warn(
+        'WEBAUTHN_ORIGIN/APP_URL belum diatur. Passkey akan memakai http://localhost dan gagal di produksi.'
+      );
+    }
   }
 
   app.get('/api/reverse-geocode', requireSupabaseAuth, geocodeLimiter, async (req, res) => {
