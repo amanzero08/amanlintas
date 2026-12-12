@@ -27,6 +27,7 @@ const SettingsAndPrivacy = lazy(() =>
 import { useAuth } from './hooks/useAuth';
 import { reverseGeocode, useGeolocation } from './hooks/useGeolocation';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { deleteAccount } from './lib/accountApi';
 import {
   extractIdeaTitle,
   flattenDescendantsForSummary,
@@ -35,6 +36,7 @@ import {
 import { fetchAiQuota, requestIdeaSummary, SummarizeApiError } from './lib/summarizeApi';
 import {
   applyThemePreference,
+  clearLocalAppData,
   clearLocalIdeas,
   deleteIdeaCascade,
   importIdeas,
@@ -332,6 +334,25 @@ export default function App() {
     await signOut();
   }, [signOut, user]);
 
+  const handleDeleteAccount = useCallback(async () => {
+    await deleteAccount();
+    if (user) {
+      try {
+        localStorage.removeItem(`amanlintas_onboarding_done_${user.id}`);
+      } catch {
+        // Abaikan kegagalan storage.
+      }
+    }
+    setSelectedIdeaId(null);
+    setIdeas([]);
+    setAiQuota(null);
+    await clearLocalAppData();
+    clearSyncQueue();
+    setPendingSyncCount(0);
+    setSettings(loadSettings());
+    await signOut();
+  }, [signOut, user]);
+
   const enrichPlaceInBackground = useCallback(
     async (ideaId: string, lat: number, lng: number) => {
       if (!settings.reverseGeocodeEnabled || !navigator.onLine) return;
@@ -350,12 +371,15 @@ export default function App() {
   );
 
   const createAndSaveIdea = useCallback(
-    async (parentId: string | null, payload: { content: string; source: IdeaSource }) => {
+    async (
+      parentId: string | null,
+      payload: { content: string; source: IdeaSource; includeLocation?: boolean }
+    ) => {
       const nowIso = new Date().toISOString();
-      const immediateFix = getImmediateFix();
-      const resolvedParentId = parentId
-        ? (getAncestors(ideas, parentId)[0]?.id ?? parentId)
-        : null;
+      const shouldAttachLocation = payload.includeLocation ?? settings.gpsEnabled;
+      const immediateFix = shouldAttachLocation ? getImmediateFix(true) : null;
+      const resolvedParentId =
+        parentId && ideas.some((item) => item.id === parentId) ? parentId : null;
 
       const newIdea: Idea = {
         id: crypto.randomUUID(),
@@ -376,7 +400,7 @@ export default function App() {
 
       if (!navigator.onLine) {
         showToast('Tidak ada koneksi. Ide Anda tetap tersimpan aman di perangkat.');
-      } else if (settings.gpsEnabled && (geoStatus === 'denied' || geoStatus === 'unavailable')) {
+      } else if (shouldAttachLocation && (geoStatus === 'denied' || geoStatus === 'unavailable')) {
         showToast('Tidak masalah. Ide Anda tetap tersimpan, hanya tanpa lokasi.');
       } else {
         showToast('Tersimpan. Ide Anda aman.');
@@ -387,9 +411,9 @@ export default function App() {
         return;
       }
 
-      if (settings.gpsEnabled && geoStatus !== 'denied') {
+      if (shouldAttachLocation && geoStatus !== 'denied') {
         const pendingFix: Promise<GeoFix | null> =
-          inflightPromiseRef.current ?? warmLocation();
+          inflightPromiseRef.current ?? warmLocation(true);
         void pendingFix.then(async (fix) => {
           if (!fix) return;
           const patched = await updateIdeaFields(newIdea.id, {
@@ -720,6 +744,7 @@ export default function App() {
                 pendingSyncCount={pendingSyncCount}
                 onFlushSync={handleFlushSync}
                 onSignOut={handleSignOut}
+                onDeleteAccount={handleDeleteAccount}
                 onUpdateSettings={handleUpdateSettings}
                 onImportJson={handleImportJson}
                 onRestoreSeeds={handleRestoreSeeds}

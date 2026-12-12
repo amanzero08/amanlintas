@@ -53,8 +53,8 @@ export function useGeolocation(enabled: boolean) {
     }
   }, [enabled]);
 
-  const warmLocation = useCallback((): Promise<GeoFix | null> => {
-    if (!enabled) {
+  const warmLocation = useCallback((force = false): Promise<GeoFix | null> => {
+    if (!enabled && !force) {
       return Promise.resolve(null);
     }
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -109,8 +109,8 @@ export function useGeolocation(enabled: boolean) {
     return promise;
   }, [enabled]);
 
-  const getImmediateFix = useCallback((): GeoFix | null => {
-    if (!enabled) return null;
+  const getImmediateFix = useCallback((force = false): GeoFix | null => {
+    if (!enabled && !force) return null;
     const fix = latestFixRef.current;
     if (fix && Date.now() - fix.capturedAtMs < FRESH_MS * 2) {
       return fix;

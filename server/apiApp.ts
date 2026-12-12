@@ -175,41 +175,175 @@ const requireSupabaseAuth: express.RequestHandler = async (req, res, next) => {
   }
 };
 
-function createRateLimiter(maxRequests: number, windowMs: number): express.RequestHandler {
+const RATE_LIMIT_MESSAGE = 'Terlalu banyak permintaan. Silakan tunggu sebentar sebelum mencoba lagi.';
+
+/**
+ * Pembatas lintas instance berbasis Supabase (tabel api_rate_limits).
+ * Mengembalikan null jika RPC belum tersedia/bermasalah, sehingga pemanggil
+ * bisa jatuh ke pembatas in-memory.
+ */
+async function checkSharedRateLimit(
+  accessToken: string,
+  bucket: string,
+  maxRequests: number,
+  windowSeconds: number
+): Promise<{ allowed: boolean; retryAfterSeconds: number } | null> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const response = await fetch(`${cfg.url}/rest/v1/rpc/check_api_rate_limit`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        p_bucket: bucket,
+        p_max: maxRequests,
+        p_window_seconds: windowSeconds,
+      }),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      allowed?: boolean;
+      retry_after_seconds?: number;
+    };
+    if (typeof data.allowed !== 'boolean') return null;
+    return {
+      allowed: data.allowed,
+      retryAfterSeconds: Number(data.retry_after_seconds) || 60,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let rateLimitFallbackWarnedAt = 0;
+
+function createRateLimiter(
+  bucket: string,
+  maxRequests: number,
+  windowMs: number
+): express.RequestHandler {
   const hits = new Map<string, { count: number; resetAt: number }>();
-  return (req, res, next) => {
-    const key =
-      (typeof res.locals.userId === 'string' && res.locals.userId) ||
-      req.ip ||
-      req.socket.remoteAddress ||
-      'unknown';
+
+  const applyMemoryLimit = (key: string, res: express.Response): boolean => {
     const now = Date.now();
     const record = hits.get(key);
     if (!record || now >= record.resetAt) {
       if (hits.size > 2000) hits.clear();
       hits.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
+      return true;
     }
     if (record.count >= maxRequests) {
-      return res.status(429).json({
-        error: 'Terlalu banyak permintaan. Silakan tunggu sebentar sebelum mencoba lagi.',
-      });
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((record.resetAt - now) / 1000))));
+      res.status(429).json({ error: RATE_LIMIT_MESSAGE });
+      return false;
     }
     record.count += 1;
+    return true;
+  };
+
+  return async (req, res, next) => {
+    const identity =
+      (typeof res.locals.userId === 'string' && res.locals.userId) ||
+      req.ip ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const accessToken =
+      typeof res.locals.accessToken === 'string' ? res.locals.accessToken : null;
+
+    if (accessToken) {
+      const shared = await checkSharedRateLimit(
+        accessToken,
+        bucket,
+        maxRequests,
+        Math.max(1, Math.ceil(windowMs / 1000))
+      );
+      if (shared) {
+        if (!shared.allowed) {
+          res.setHeader('Retry-After', String(shared.retryAfterSeconds));
+          return res.status(429).json({ error: RATE_LIMIT_MESSAGE });
+        }
+        return next();
+      }
+      if (Date.now() - rateLimitFallbackWarnedAt > 60_000) {
+        rateLimitFallbackWarnedAt = Date.now();
+        console.warn(
+          'Pembatas lintas instance tidak tersedia; memakai pembatas in-memory. Jalankan supabase/schema_rate_limit.sql.'
+        );
+      }
+    }
+
+    if (!applyMemoryLimit(`${bucket}:${identity}`, res)) return;
     return next();
   };
 }
 
-const geocodeCache = new Map<string, string | null>();
+// Cache Nominatim: hasil positif tahan lama, hasil kosong singkat agar bisa pulih.
+const GEOCODE_POSITIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const GEOCODE_NEGATIVE_TTL_MS = 10 * 60 * 1000;
+const GEOCODE_CACHE_MAX = 1000;
+const geocodeCache = new Map<string, { label: string | null; expiresAt: number }>();
+
+function readGeocodeCache(key: string): { hit: boolean; label: string | null } {
+  const entry = geocodeCache.get(key);
+  if (!entry) return { hit: false, label: null };
+  if (Date.now() >= entry.expiresAt) {
+    geocodeCache.delete(key);
+    return { hit: false, label: null };
+  }
+  return { hit: true, label: entry.label };
+}
+
+function writeGeocodeCache(key: string, label: string | null): void {
+  if (geocodeCache.size >= GEOCODE_CACHE_MAX) {
+    const oldestKey = geocodeCache.keys().next().value;
+    if (oldestKey !== undefined) geocodeCache.delete(oldestKey);
+  }
+  geocodeCache.set(key, {
+    label,
+    expiresAt: Date.now() + (label ? GEOCODE_POSITIVE_TTL_MS : GEOCODE_NEGATIVE_TTL_MS),
+  });
+}
+
+function getNominatimBaseUrl(): string {
+  const raw =
+    process.env.GEOCODE_BASE_URL?.trim() ||
+    process.env.NOMINATIM_BASE_URL?.trim() ||
+    'https://nominatim.openstreetmap.org';
+  return raw.replace(/\/+$/, '');
+}
+
+function getNominatimUserAgent(): string {
+  return (
+    process.env.NOMINATIM_USER_AGENT?.trim() ||
+    'Amanlintas/1.0 (+https://amanlintas.app)'
+  );
+}
 
 export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
 
-  const summarizeLimiter = createRateLimiter(15, 60_000);
-  const geocodeLimiter = createRateLimiter(30, 60_000);
-  const passkeyLimiter = createRateLimiter(20, 60_000);
+  const summarizeLimiter = createRateLimiter('summarize', 15, 60_000);
+  const geocodeLimiter = createRateLimiter('geocode', 30, 60_000);
+  const passkeyLimiter = createRateLimiter('passkey', 20, 60_000);
+  const deleteAccountLimiter = createRateLimiter('account-delete', 3, 60_000);
+
+  if (process.env.NODE_ENV === 'production' && !process.env.NOMINATIM_USER_AGENT?.trim()) {
+    console.warn(
+      'NOMINATIM_USER_AGENT belum diatur. Setel dengan kontak aplikasi sesuai kebijakan Nominatim.'
+    );
+  }
 
   app.get('/api/reverse-geocode', requireSupabaseAuth, geocodeLimiter, async (req, res) => {
     const lat = Number(req.query.lat);
@@ -226,24 +360,35 @@ export function createApiApp(): express.Express {
     }
 
     const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-    if (geocodeCache.has(cacheKey)) {
-      return res.json({ label: geocodeCache.get(cacheKey) ?? null });
+    const cached = readGeocodeCache(cacheKey);
+    if (cached.hit) {
+      return res.json({ label: cached.label });
     }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-        lat.toFixed(6)
-      )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=16&accept-language=id`;
+      const params = new URLSearchParams({
+        format: 'jsonv2',
+        lat: lat.toFixed(6),
+        lon: lng.toFixed(6),
+        zoom: '16',
+        'accept-language': 'id',
+      });
+      const contactEmail = process.env.NOMINATIM_EMAIL?.trim();
+      if (contactEmail) params.set('email', contactEmail);
+      const apiKey = process.env.GEOCODE_API_KEY?.trim() || process.env.NOMINATIM_API_KEY?.trim();
+      if (apiKey) params.set('key', apiKey);
+      const url = `${getNominatimBaseUrl()}/reverse?${params.toString()}`;
       const upstream = await fetch(url, {
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'Amanlintas/1.0 (https://amanlintas.app)',
+          'User-Agent': getNominatimUserAgent(),
         },
       });
       if (!upstream.ok) {
+        writeGeocodeCache(cacheKey, null);
         return res.json({ label: null });
       }
       const data = (await upstream.json()) as {
@@ -265,11 +410,7 @@ export function createApiApp(): express.Express {
           ? `${primary}, ${secondary}`
           : primary || secondary || null;
 
-      if (geocodeCache.size >= 500) {
-        const oldestKey = geocodeCache.keys().next().value;
-        if (oldestKey !== undefined) geocodeCache.delete(oldestKey);
-      }
-      geocodeCache.set(cacheKey, label);
+      writeGeocodeCache(cacheKey, label);
       return res.json({ label });
     } catch {
       return res.json({ label: null });
@@ -312,6 +453,37 @@ export function createApiApp(): express.Express {
       remaining: Math.max(limit - used, 0),
       periodYm,
     });
+  });
+
+  /**
+   * Hapus akun permanen. Semua baris milik user (ide, pengaturan, passkey,
+   * pemakaian AI) ikut terhapus lewat ON DELETE CASCADE dari auth.users.
+   * Konfirmasi teks "HAPUS" mencegah penghapusan karena salah klik.
+   */
+  app.post('/api/account/delete', requireSupabaseAuth, deleteAccountLimiter, async (req, res) => {
+    const confirm = typeof req.body?.confirm === 'string' ? req.body.confirm.trim().toUpperCase() : '';
+    if (confirm !== 'HAPUS') {
+      return res.status(400).json({ error: 'Ketik HAPUS untuk mengonfirmasi penghapusan akun.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdminClient();
+    if (!supabaseAdmin) {
+      return res.status(503).json({
+        error:
+          'Penghapusan akun belum dikonfigurasi di server (SUPABASE_SERVICE_ROLE_KEY belum diatur).',
+      });
+    }
+
+    const userId = String(res.locals.userId);
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (error) {
+      console.error('Account deletion error:', error.message);
+      return res.status(502).json({
+        error: 'Gagal menghapus akun. Silakan coba lagi beberapa saat lagi.',
+      });
+    }
+
+    return res.json({ ok: true });
   });
 
   app.post('/api/summarize-idea', requireSupabaseAuth, summarizeLimiter, async (req, res) => {

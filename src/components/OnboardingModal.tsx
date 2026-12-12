@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Compass, Feather, Settings, X } from 'lucide-react';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 import { BrandMark } from './BrandMark';
 
 interface OnboardingModalProps {
@@ -13,6 +14,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onClose,
   onStartCapture,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalAccessibility(open, onClose, dialogRef);
+
   if (!open) return null;
 
   const tips = [
@@ -39,8 +43,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-card bg-surface border border-line-strong p-5 sm:p-6 space-y-5">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-md rounded-card bg-surface border border-line-strong p-5 sm:p-6 space-y-5 focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <BrandMark className="w-9 h-9 shrink-0" />

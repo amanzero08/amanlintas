@@ -9,8 +9,12 @@ interface CaptureComposerProps {
   submitLabel?: string;
   gpsEnabled: boolean;
   geoStatus: GeoStatus;
-  onWarmLocation: () => void;
-  onSave: (payload: { content: string; source: IdeaSource }) => Promise<void> | void;
+  onWarmLocation: (force?: boolean) => void;
+  onSave: (payload: {
+    content: string;
+    source: IdeaSource;
+    includeLocation?: boolean;
+  }) => Promise<void> | void;
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   compact?: boolean;
@@ -35,8 +39,13 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
   const [usedVoice, setUsedVoice] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showMicNotice, setShowMicNotice] = useState(false);
+  const [attachLocation, setAttachLocation] = useState(gpsEnabled);
   const internalRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = externalRef ?? internalRef;
+
+  useEffect(() => {
+    setAttachLocation(gpsEnabled);
+  }, [gpsEnabled]);
 
   const appendFinalVoice = useCallback((chunk: string) => {
     setText((prev) => {
@@ -71,7 +80,9 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
   const canSubmit = combinedText.trim().length > 0 && !isSaving;
 
   const handleToggleVoice = () => {
-    onWarmLocation();
+    if (attachLocation) {
+      onWarmLocation(true);
+    }
     clearError();
     if (isListening) {
       stop();
@@ -79,6 +90,16 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
     }
     setShowMicNotice(true);
     start();
+  };
+
+  const handleToggleNoteLocation = () => {
+    setAttachLocation((prev) => {
+      const next = !prev;
+      if (next) {
+        onWarmLocation(true);
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -95,10 +116,12 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
       await onSave({
         content: finalContent,
         source: usedVoice ? 'voice' : 'text',
+        includeLocation: attachLocation,
       });
       setText('');
       setUsedVoice(false);
       setShowMicNotice(false);
+      setAttachLocation(gpsEnabled);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
@@ -114,15 +137,15 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
     }
   };
 
-  const locationSummary = !gpsEnabled
-    ? 'Lokasi dimatikan'
+  const locationSummary = !attachLocation
+    ? 'Tanpa lokasi'
     : geoStatus === 'ready'
-      ? 'Lokasi siap dicatat'
+      ? 'Sertakan lokasi'
       : geoStatus === 'capturing'
         ? 'Mendeteksi lokasi…'
         : geoStatus === 'denied'
-          ? 'Tanpa lokasi (izin ditolak)'
-          : 'Lokasi opsional';
+          ? 'Izin lokasi ditolak'
+          : 'Sertakan lokasi';
 
   if (variant === 'pill') {
     return (
@@ -173,7 +196,9 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
             rows={1}
             value={text}
             onFocus={() => {
-              onWarmLocation();
+              if (attachLocation) {
+                onWarmLocation(true);
+              }
               onFocusChange?.(true);
             }}
             onBlur={() => {
@@ -193,17 +218,34 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
           <div className="flex items-center gap-1.5 shrink-0 pb-0.5">
             <button
               type="button"
+              onClick={handleToggleNoteLocation}
+              aria-pressed={attachLocation}
+              aria-label={
+                attachLocation
+                  ? 'Lokasi aktif untuk catatan ini (ketuk untuk matikan)'
+                  : 'Sertakan lokasi untuk catatan ini'
+              }
+              title={locationSummary}
+              className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${attachLocation
+                  ? 'bg-tint text-brand-text border border-brand/30'
+                  : 'bg-subtle text-ink-muted hover:text-ink'
+                }`}
+            >
+              <MapPin className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleVoice}
               aria-pressed={isListening}
               aria-label={isListening ? 'Berhenti merekam' : 'Rekam suara'}
               title={isListening ? 'Berhenti' : 'Suara'}
-              className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                isListening
+              className={`h-10 w-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${isListening
                   ? 'bg-danger text-danger-fg hover:opacity-90'
                   : isSupported
                     ? 'bg-accent hover:bg-accent-hover text-accent-fg'
                     : 'bg-subtle text-ink-muted'
-              }`}
+                }`}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
@@ -226,9 +268,8 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className={`rounded-card bg-surface border border-line focus-within:border-brand transition-colors ${
-        compact ? 'p-4' : 'p-4 sm:p-5'
-      }`}
+      className={`rounded-card bg-surface border border-line focus-within:border-brand transition-colors ${compact ? 'p-4' : 'p-4 sm:p-5'
+        }`}
     >
       <label htmlFor={compact ? 'child-idea-input' : 'main-idea-input'} className="sr-only">
         {placeholder}
@@ -238,7 +279,11 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
         ref={textareaRef}
         rows={compact ? 2 : 3}
         value={text}
-        onFocus={onWarmLocation}
+        onFocus={() => {
+          if (attachLocation) {
+            onWarmLocation(true);
+          }
+        }}
         onChange={(e) => {
           setText(e.target.value);
           if (!e.target.value.trim()) {
@@ -289,10 +334,18 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
       )}
 
       <div className="mt-3 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-muted">
+        <button
+          type="button"
+          onClick={handleToggleNoteLocation}
+          aria-pressed={attachLocation}
+          className={`inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-pill text-[13px] leading-[18px] transition-colors cursor-pointer ${attachLocation
+              ? 'bg-tint text-brand-text font-medium'
+              : 'text-ink-muted hover:bg-subtle hover:text-ink'
+            }`}
+        >
           <MapPin className="w-3.5 h-3.5 shrink-0" />
           <span>{locationSummary}</span>
-        </div>
+        </button>
 
         <div className="flex items-center gap-2 ml-auto">
           <button
@@ -300,13 +353,12 @@ export const CaptureComposer: React.FC<CaptureComposerProps> = ({
             onClick={handleToggleVoice}
             aria-pressed={isListening}
             aria-label={isListening ? 'Mendengarkan… ketuk untuk berhenti' : 'Rekam suara'}
-            className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-pill text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isListening
+            className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-pill text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${isListening
                 ? 'bg-danger text-danger-fg hover:opacity-90'
                 : isSupported
                   ? 'bg-accent hover:bg-accent-hover text-accent-fg'
                   : 'bg-subtle text-ink-muted'
-            }`}
+              }`}
           >
             {isListening ? (
               <MicOff className="w-4 h-4 shrink-0" />

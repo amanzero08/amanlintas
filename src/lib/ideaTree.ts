@@ -224,3 +224,29 @@ export function getIdeaActivityInfo(
   const wasEdited = maxMs - capturedMs > 15_000;
   return { lastActivityMs: maxMs, lastActivityIso: maxIso, wasEdited };
 }
+
+export interface DescendantEntry {
+  idea: Idea;
+  depth: number;
+}
+
+/**
+ * Semua turunan (bukan hanya anak langsung) dalam urutan DFS, lengkap dengan
+ * kedalamannya. Dipakai untuk menampilkan pohon pemikiran multi-level.
+ */
+export function flattenDescendantTree(ideas: Idea[], rootId: string): DescendantEntry[] {
+  const result: DescendantEntry[] = [];
+  const visited = new Set<string>([rootId]);
+
+  const walk = (parentId: string, depth: number) => {
+    for (const child of getDirectChildren(ideas, parentId)) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      result.push({ idea: child, depth });
+      walk(child.id, depth + 1);
+    }
+  };
+
+  walk(rootId, 1);
+  return result;
+}

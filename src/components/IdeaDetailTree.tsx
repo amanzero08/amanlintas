@@ -12,16 +12,17 @@ import {
   X,
   RefreshCw,
   Loader2,
+  CornerDownRight,
 } from 'lucide-react';
 import type { GeoStatus } from '../hooks/useGeolocation';
 import {
   countAllDescendants,
+  flattenDescendantTree,
   formatCapturedTime,
   formatCoords,
   formatFullDateTime,
   formatShortPlace,
   getAncestors,
-  getDirectChildren,
 } from '../lib/ideaTree';
 import type { AiQuotaInfo, Idea, IdeaSource } from '../types/idea';
 import { CaptureComposer } from './CaptureComposer';
@@ -41,11 +42,14 @@ interface IdeaDetailTreeProps {
   gpsEnabled: boolean;
   geoStatus: GeoStatus;
   navInfo?: IdeaNavInfo;
-  onWarmLocation: () => void;
+  onWarmLocation: (force?: boolean) => void;
   onComposerFocusChange?: (focused: boolean) => void;
   onSelectIdea: (id: string) => void;
   onBack?: () => void;
-  onAddChildIdea: (parentId: string, payload: { content: string; source: IdeaSource }) => Promise<void>;
+  onAddChildIdea: (
+    parentId: string,
+    payload: { content: string; source: IdeaSource; includeLocation?: boolean }
+  ) => Promise<void>;
   onUpdateContent: (id: string, content: string) => Promise<void>;
   onUpdatePlaceLabel: (id: string, placeLabel: string | null) => Promise<void>;
   onDeleteCascade: (id: string) => Promise<void>;
@@ -55,12 +59,16 @@ interface IdeaDetailTreeProps {
 
 interface ChildThoughtItemProps {
   child: Idea;
+  depth: number;
+  onSelectIdea: (id: string) => void;
   onUpdateContent: (id: string, content: string) => Promise<void>;
   onDeleteCascade: (id: string) => Promise<void>;
 }
 
 const ChildThoughtItem: React.FC<ChildThoughtItemProps> = ({
   child,
+  depth,
+  onSelectIdea,
   onUpdateContent,
   onDeleteCascade,
 }) => {
@@ -77,7 +85,13 @@ const ChildThoughtItem: React.FC<ChildThoughtItemProps> = ({
   };
 
   return (
-    <div className="pt-3.5 border-t border-line space-y-2">
+    <div
+      className={`pt-3.5 border-t border-line space-y-2 ${
+        depth > 1 ? 'border-l-2 border-l-line pl-3' : ''
+      }`}
+      style={depth > 1 ? { marginLeft: `${Math.min((depth - 1) * 14, 56)}px` } : undefined}
+    >
+      <span className="sr-only">Kedalaman {depth}</span>
       {/* Thin Time & Location Separator */}
       <div className="flex items-center justify-between gap-2 text-[12px] leading-[16px] text-ink-muted">
         <div
@@ -112,6 +126,15 @@ const ChildThoughtItem: React.FC<ChildThoughtItemProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSelectIdea(child.id)}
+              aria-label="Buka cabang ini"
+              title="Buka cabang"
+              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-ink-muted hover:text-brand-text hover:bg-subtle transition-colors cursor-pointer"
+            >
+              <CornerDownRight className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -207,7 +230,7 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const ancestors = getAncestors(ideas, selectedIdea.id);
-  const directChildren = getDirectChildren(ideas, selectedIdea.id);
+  const descendants = flattenDescendantTree(ideas, selectedIdea.id);
   const totalDescendants = countAllDescendants(ideas, selectedIdea.id);
   const isRootIdea = selectedIdea.parentId === null;
 
@@ -651,11 +674,13 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
           </section>
         )}
 
-        {/* Merged 1-Level Continuation Thoughts (separated by thin time & place lines) */}
-        {directChildren.map((child) => (
+        {/* Pohon pemikiran multi-level (semua turunan, dengan indentasi) */}
+        {descendants.map(({ idea: child, depth }) => (
           <ChildThoughtItem
             key={child.id}
             child={child}
+            depth={depth}
+            onSelectIdea={onSelectIdea}
             onUpdateContent={onUpdateContent}
             onDeleteCascade={onDeleteCascade}
           />
@@ -663,31 +688,29 @@ export const IdeaDetailTree: React.FC<IdeaDetailTreeProps> = ({
       </motion.article>
       </div>
 
-      {/* Bottom ChatGPT-style Pill Input to Continue the Thread (aligned with Catat composer) */}
-      {isRootIdea && (
-        <div
-          className={`sticky z-20 pt-2 transition-all ${
-            isContinuationFocused
-              ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
-              : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
-          }`}
-        >
-          <CaptureComposer
-            variant="pill"
-            compact
-            placeholder="Tambahkan kelanjutan…"
-            submitLabel="Tambahkan"
-            gpsEnabled={gpsEnabled}
-            geoStatus={geoStatus}
-            onWarmLocation={onWarmLocation}
-            onFocusChange={(focused) => {
-              setIsContinuationFocused(focused);
-              onComposerFocusChange?.(focused);
-            }}
-            onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
-          />
-        </div>
-      )}
+      {/* Bottom ChatGPT-style Pill Input to Continue the Thread (any level) */}
+      <div
+        className={`sticky z-20 pt-2 transition-all ${
+          isContinuationFocused
+            ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+            : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
+        }`}
+      >
+        <CaptureComposer
+          variant="pill"
+          compact
+          placeholder={isRootIdea ? 'Tambahkan kelanjutan…' : 'Tambahkan turunan…'}
+          submitLabel="Tambahkan"
+          gpsEnabled={gpsEnabled}
+          geoStatus={geoStatus}
+          onWarmLocation={onWarmLocation}
+          onFocusChange={(focused) => {
+            setIsContinuationFocused(focused);
+            onComposerFocusChange?.(focused);
+          }}
+          onSave={(payload) => onAddChildIdea(selectedIdea.id, payload)}
+        />
+      </div>
     </div>
   );
 };

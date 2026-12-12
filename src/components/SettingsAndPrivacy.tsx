@@ -13,6 +13,11 @@ import {
   ChevronDown,
   RefreshCw,
   AlertTriangle,
+  Sparkles,
+  MapPin,
+  Cloud,
+  Mic,
+  Type,
 } from 'lucide-react';
 import {
   deletePasskey,
@@ -35,6 +40,7 @@ interface SettingsAndPrivacyProps {
   pendingSyncCount: number;
   onFlushSync: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onDeleteAccount: () => Promise<void>;
   onUpdateSettings: (next: AppSettings) => void;
   onImportJson: (rawItems: unknown[]) => Promise<number>;
   onRestoreSeeds: () => Promise<void>;
@@ -51,6 +57,7 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   pendingSyncCount,
   onFlushSync,
   onSignOut,
+  onDeleteAccount,
   onUpdateSettings,
   onImportJson,
   onRestoreSeeds,
@@ -60,6 +67,10 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [confirmSeedRestore, setConfirmSeedRestore] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [isPasskeyOpen, setIsPasskeyOpen] = useState(false);
@@ -94,6 +105,25 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
       await onFlushSync();
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (isDeletingAccount) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'HAPUS') {
+      setDeleteAccountError('Ketik HAPUS untuk mengonfirmasi.');
+      return;
+    }
+    setIsDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      await onDeleteAccount();
+    } catch (err: unknown) {
+      setDeleteAccountError(
+        err instanceof Error ? err.message : 'Gagal menghapus akun. Silakan coba lagi.'
+      );
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -566,6 +596,155 @@ export const SettingsAndPrivacy: React.FC<SettingsAndPrivacyProps> = ({
 
         {backupNotice && (
           <p className="text-xs font-medium text-brand-text">{backupNotice}</p>
+        )}
+      </section>
+
+      {/* Card 4: Privacy & Third Parties */}
+      <section className="rounded-card bg-surface border border-line p-4 sm:p-5 space-y-3">
+        <div className="space-y-1">
+          <h2 className="font-display text-xs font-bold tracking-wider uppercase text-ink-muted">
+            Privasi & Pihak Ketiga
+          </h2>
+          <p className="text-xs text-ink-muted leading-relaxed">
+            Layanan yang memproses data Anda dan kapan datanya dikirim.
+          </p>
+        </div>
+        <ul className="space-y-2.5 text-xs leading-relaxed text-ink-soft">
+          <li className="flex items-start gap-2.5">
+            <Cloud className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">Supabase</strong> — menyimpan akun, ide, pengaturan,
+              dan kredensial passkey Anda.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">Google Gemini</strong> — hanya saat Anda menekan
+              “Rangkum AI”; teks ide beserta cabangnya dikirim untuk dibuatkan ringkasan.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <MapPin className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">OpenStreetMap Nominatim / Layanan Geokode</strong> —
+              hanya jika opsi lokasi aktif; koordinat dikirim untuk diubah menjadi nama tempat.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <Mic className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">Pengenalan Suara (Web Speech API)</strong> — hanya saat
+              Anda mengetuk mikrofon; audio diproses oleh layanan suara bawaan peramban/sistem
+              operasi untuk diubah menjadi teks.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <Type className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">Google Fonts</strong> — memuat font antarmuka (Inter,
+              Space Grotesk, JetBrains Mono) dan di-cache di perangkat setelah kunjungan pertama.
+            </span>
+          </li>
+          <li className="flex items-start gap-2.5">
+            <Fingerprint className="w-4 h-4 text-brand-text shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">Passkey / WebAuthn</strong> — data biometrik tetap di
+              perangkat Anda; server hanya menyimpan kunci publik.
+            </span>
+          </li>
+        </ul>
+        <p className="text-xs text-ink-muted leading-relaxed border-t border-line pt-3">
+          Tidak ada iklan, tidak ada pelacak pihak ketiga. Anda dapat mengekspor atau menghapus
+          data kapan saja.
+        </p>
+      </section>
+
+      {/* Danger Zone: Delete Account */}
+      <section className="rounded-card bg-surface border border-danger/30 p-4 sm:p-5 space-y-3">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h2 className="font-display text-xs font-bold tracking-wider uppercase text-danger">
+              Hapus Akun
+            </h2>
+            <p className="text-xs text-ink-muted leading-relaxed">
+              Seluruh ide, pengaturan, dan passkey akan dihapus permanen dari server. Tindakan
+              ini tidak dapat dibatalkan.
+            </p>
+          </div>
+        </div>
+
+        {!confirmDeleteOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDeleteOpen(true);
+              setDeleteConfirmText('');
+              setDeleteAccountError(null);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 rounded-pill border border-danger text-danger text-xs font-semibold hover:bg-danger-bg transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Hapus akun permanen</span>
+          </button>
+        ) : (
+          <div className="space-y-2.5">
+            <label htmlFor="delete-account-confirm" className="block text-xs text-ink-soft">
+              Ketik <strong className="text-danger">HAPUS</strong> untuk mengonfirmasi.
+            </label>
+            <input
+              id="delete-account-confirm"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              className="w-full min-h-[40px] rounded-xl border border-line-strong bg-canvas px-3 text-sm text-ink focus:outline-none focus:border-danger"
+              placeholder="HAPUS"
+            />
+            {deleteAccountError && (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {deleteAccountError}
+              </p>
+            )}
+            {!isOnline && (
+              <p className="text-xs text-ink-muted">
+                Anda sedang offline. Sambungkan internet untuk menghapus akun.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={
+                  isDeletingAccount ||
+                  !isOnline ||
+                  deleteConfirmText.trim().toUpperCase() !== 'HAPUS'
+                }
+                onClick={() => void handleDeleteAccount()}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-pill bg-danger text-danger-fg text-xs font-semibold hover:opacity-90 disabled:opacity-45 cursor-pointer"
+              >
+                {isDeletingAccount ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>{isDeletingAccount ? 'Menghapus…' : 'Ya, hapus akun'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={() => {
+                  setConfirmDeleteOpen(false);
+                  setDeleteConfirmText('');
+                  setDeleteAccountError(null);
+                }}
+                className="min-h-[34px] px-3 rounded-pill border border-line-strong bg-surface text-xs font-medium text-ink-soft hover:bg-subtle disabled:opacity-45 cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
         )}
       </section>
 

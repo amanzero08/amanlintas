@@ -160,11 +160,6 @@ export async function fetchCloudIdeaSnapshot(userId: string): Promise<CloudIdeaS
   return { ideas, deletedAtById };
 }
 
-export async function fetchCloudIdeas(userId: string): Promise<Idea[] | null> {
-  const snapshot = await fetchCloudIdeaSnapshot(userId);
-  return snapshot ? snapshot.ideas : null;
-}
-
 export async function upsertCloudIdeas(userId: string, ideas: Idea[]): Promise<boolean> {
   if (!supabase || ideas.length === 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return false;
@@ -180,35 +175,6 @@ export async function upsertCloudIdeas(userId: string, ideas: Idea[]): Promise<b
     }
   }
   return true;
-}
-
-export async function updateCloudIdeaFields(
-  userId: string,
-  id: string,
-  patch: Partial<
-    Pick<Idea, 'content' | 'placeLabel' | 'lat' | 'lng' | 'accuracyM' | 'aiSummary' | 'updatedAt'>
-  >
-): Promise<boolean> {
-  if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return false;
-
-  const updatePayload: Record<string, unknown> = {};
-  if (patch.updatedAt !== undefined) updatePayload.updated_at = patch.updatedAt;
-  if (patch.content !== undefined) updatePayload.content = patch.content;
-  if (patch.placeLabel !== undefined) updatePayload.place_label = patch.placeLabel;
-  if (patch.lat !== undefined) updatePayload.lat = patch.lat;
-  if (patch.lng !== undefined) updatePayload.lng = patch.lng;
-  if (patch.accuracyM !== undefined) updatePayload.accuracy_m = patch.accuracyM;
-  if (patch.aiSummary !== undefined) updatePayload.ai_summary = patch.aiSummary;
-
-  if (Object.keys(updatePayload).length === 0) return true;
-
-  const { error } = await supabase
-    .from('ideas')
-    .update(updatePayload)
-    .eq('id', id)
-    .eq('user_id', userId);
-
-  return !error;
 }
 
 /**

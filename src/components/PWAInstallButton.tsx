@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -9,6 +10,9 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'header' }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeIOSGuide = useCallback(() => setShowIOSGuide(false), []);
+  useModalAccessibility(showIOSGuide, closeIOSGuide, dialogRef);
 
   if (isInstalled) {
     return null;
@@ -49,8 +53,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-install-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeIOSGuide();
+            }}
           >
-            <div className="w-full max-w-sm rounded-card bg-surface border border-line-strong p-6">
+            <div
+              ref={dialogRef}
+              tabIndex={-1}
+              className="w-full max-w-sm rounded-card bg-surface border border-line-strong p-6 focus:outline-none"
+            >
               <div className="flex items-start justify-between gap-4">
                 <h3 id="ios-install-title" className="font-display text-base font-bold text-ink">
                   Pasang Amanlintas di iPhone / iPad

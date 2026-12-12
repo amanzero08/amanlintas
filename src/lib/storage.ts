@@ -10,7 +10,7 @@ const THEME_KEY = 'amanlintas_theme';
 const SEED_FLAG_KEY = 'amanlintas_seeded_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  gpsEnabled: true,
+  gpsEnabled: false,
   reverseGeocodeEnabled: true,
   theme: 'system',
   avatarTone: 'indigo',
@@ -273,7 +273,8 @@ export function loadSettings(): AppSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
-      gpsEnabled: typeof parsed.gpsEnabled === 'boolean' ? parsed.gpsEnabled : true,
+      gpsEnabled:
+        typeof parsed.gpsEnabled === 'boolean' ? parsed.gpsEnabled : DEFAULT_SETTINGS.gpsEnabled,
       reverseGeocodeEnabled:
         typeof parsed.reverseGeocodeEnabled === 'boolean' ? parsed.reverseGeocodeEnabled : true,
       theme:
@@ -319,26 +320,6 @@ export function applyThemePreference(theme: AppSettings['theme']): void {
     if (tokenColor) {
       metaTheme.setAttribute('content', tokenColor);
     }
-  }
-}
-
-export async function seedInitialIdeasIfFirstRun(existingIdeas: Idea[]): Promise<Idea[]> {
-  try {
-    const alreadySeeded = localStorage.getItem(SEED_FLAG_KEY) === 'true';
-    if (alreadySeeded || existingIdeas.length > 0) {
-      if (existingIdeas.length > 0 && !alreadySeeded) {
-        localStorage.setItem(SEED_FLAG_KEY, 'true');
-      }
-      return existingIdeas;
-    }
-    const seeds = buildSeedIdeas();
-    for (const seed of seeds) {
-      await saveIdea(seed);
-    }
-    localStorage.setItem(SEED_FLAG_KEY, 'true');
-    return await loadIdeas();
-  } catch {
-    return existingIdeas;
   }
 }
 
@@ -432,6 +413,20 @@ export async function clearLocalIdeas(): Promise<void> {
     localStorage.removeItem(SEED_FLAG_KEY);
   } catch {
     // Ignore storage flag error
+  }
+}
+
+/**
+ * Bersihkan seluruh data lokal milik akun (ide, pengaturan, tema). Dipakai
+ * saat keluar atau setelah akun dihapus permanen.
+ */
+export async function clearLocalAppData(): Promise<void> {
+  await clearLocalIdeas();
+  try {
+    localStorage.removeItem(SETTINGS_KEY);
+    localStorage.removeItem(THEME_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
