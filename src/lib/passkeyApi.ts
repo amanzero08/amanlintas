@@ -101,7 +101,17 @@ export async function loginWithPasskey(email?: string): Promise<void> {
     throw new Error(optData.error || 'Gagal memulai login dengan sidik jari.');
   }
 
-  const assertion = await startAuthentication({ optionsJSON: optData.options });
+  const assertion = await startAuthentication({ optionsJSON: optData.options }).catch(
+    (err: unknown) => {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' && email?.trim()) {
+        throw new Error(
+          'Passkey tidak ditemukan untuk akun ini, atau prompt dibatalkan. Coba lagi atau masuk dengan kata sandi.'
+        );
+      }
+      throw err;
+    }
+  );
 
   const verifyRes = await fetch('/api/passkeys/login/verify', {
     method: 'POST',

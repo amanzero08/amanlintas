@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import { randomBytes } from 'node:crypto';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -14,8 +15,8 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 
-dotenv.config({ path: '.env.local' });
-dotenv.config();
+dotenv.config({ path: '.env.local', quiet: true });
+dotenv.config({ quiet: true });
 
 interface BranchInput {
   depth: number;
@@ -33,6 +34,7 @@ interface SummarizeBody {
 interface WebAuthnCredentialRow {
   id: string;
   user_id: string;
+  email: string | null;
   public_key: string;
   counter: number;
   transports: string[] | null;
@@ -45,6 +47,14 @@ const PLAN_AI_LIMITS = {
   free: 10,
   pro: 200,
 } as const;
+
+// Diverifikasi lewat GET /v1beta/models. Bisa ditimpa lewat env tanpa mengubah kode.
+const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL_PRIMARY?.trim() || 'gemini-4-hydrogen';
+const FALLBACK_GEMINI_MODEL = process.env.GEMINI_MODEL_FALLBACK?.trim() || 'gemini-3.1-flash-lite';
+const PRIMARY_MODEL_THINKING =
+  (process.env.GEMINI_PRIMARY_THINKING ?? 'low').trim().toLowerCase() === 'off'
+    ? null
+    : ThinkingLevel.LOW;
 
 function getCurrentPeriodYm(): string {
   return new Date().toISOString().slice(0, 7);
@@ -104,29 +114,32 @@ function getSupabaseAdminClient(): SupabaseClient | null {
   });
 }
 
-function getWebAuthnContext(req: express.Request): { origin: string; rpID: string } {
-  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-  const forwardedProto =
-    typeof req.headers['x-forwarded-proto'] === 'string'
-      ? req.headers['x-forwarded-proto'].split(',')[0].trim()
-      : 'https';
-  const hostHeader =
-    (typeof req.headers['x-forwarded-host'] === 'string'
-      ? req.headers['x-forwarded-host'].split(',')[0].trim()
-      : req.headers.host) || 'localhost:3000';
+/**
+ * Origin & RP ID WebAuthn harus berasal dari konfigurasi server, BUKAN header
+ * request. Header seperti Origin/X-Forwarded-Host dapat dipalsukan atau salah
+ * konfigurasi di belakang proxy, sehingga tidak layak dijadikan sumber trust.
+ */
+function getWebAuthnContext(): { origin: string; rpID: string } {
+  const configured = (process.env.WEBAUTHN_ORIGIN || process.env.APP_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const usable = configured && configured !== 'MY_APP_URL' ? configured : '';
+  const fallback = `http://localhost:${process.env.PORT || 3000}`;
 
-  const rawAppUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
-  const fallbackOrigin =
-    rawAppUrl && rawAppUrl !== 'MY_APP_URL'
-      ? rawAppUrl
-      : `${hostHeader.startsWith('localhost') || hostHeader.startsWith('127.0.0.1') ? 'http' : forwardedProto}://${hostHeader}`;
-
-  const origin = originHeader || fallbackOrigin;
-  let rpID = 'localhost';
+  let origin = fallback;
   try {
-    rpID = process.env.WEBAUTHN_RP_ID?.trim() || new URL(origin).hostname;
+    origin = new URL(usable || fallback).origin;
   } catch {
-    rpID = 'localhost';
+    origin = fallback;
+  }
+
+  let rpID = process.env.WEBAUTHN_RP_ID?.trim() || '';
+  if (!rpID) {
+    try {
+      rpID = new URL(origin).hostname;
+    } catch {
+      rpID = 'localhost';
+    }
   }
   return { origin, rpID };
 }
@@ -320,6 +333,21 @@ export function createApiApp(): express.Express {
       return res.status(503).json({ error: 'Layanan autentikasi server belum dikonfigurasi.' });
     }
 
+    // Kuota dipotong lebih dulu agar atomik (aman dari request paralel).
+    // Jika pemanggilan AI gagal, kuota dikembalikan lewat refund_ai_summary_quota.
+    const refundQuota = async (periodYm: string) => {
+      try {
+        const { error } = await supabaseUser.rpc('refund_ai_summary_quota', {
+          p_period_ym: periodYm,
+        });
+        if (error) {
+          console.error('AI quota refund error:', error.message);
+        }
+      } catch (err) {
+        console.error('AI quota refund failed:', err);
+      }
+    };
+
     const { data: rpcData, error: rpcError } = await supabaseUser.rpc('consume_ai_summary_quota');
     if (rpcError || !rpcData) {
       console.error('AI quota RPC error:', rpcError?.message);
@@ -383,14 +411,16 @@ export function createApiApp(): express.Express {
       .filter(Boolean)
       .join('\n\n');
 
-    const callModel = async (model: 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite') => {
+    const callModel = async (model: string) => {
+      const thinkingConfig =
+        model === PRIMARY_GEMINI_MODEL && PRIMARY_MODEL_THINKING
+          ? { thinkingConfig: { thinkingLevel: PRIMARY_MODEL_THINKING } }
+          : {};
       return await ai.models.generateContent({
         model,
         contents: promptParts,
         config: {
-          ...(model === 'gemini-4-hydrogen'
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
+          ...thinkingConfig,
           systemInstruction:
             'Anda adalah asisten perangkum catatan untuk aplikasi Amanlintas. Tugas Anda merangkum satu ide utama beserta cabang pemikiran turunannya ke dalam bahasa Indonesia yang tenang, jernih, ringkas, dan setia pada isi catatan pengguna tanpa mengada-ada. Gunakan sapaan netral dan langsung ke inti gagasan.',
           responseMimeType: 'application/json',
@@ -432,19 +462,19 @@ export function createApiApp(): express.Express {
     try {
       let response;
       try {
-        response = await callModel('gemini-4-hydrogen');
+        response = await callModel(PRIMARY_GEMINI_MODEL);
       } catch (firstErr) {
         if (!isTransientError(firstErr)) {
           throw firstErr;
         }
         await new Promise((r) => setTimeout(r, 600));
         try {
-          response = await callModel('gemini-4-hydrogen');
+          response = await callModel(PRIMARY_GEMINI_MODEL);
         } catch (secondErr) {
           if (!isTransientError(secondErr)) {
             throw secondErr;
           }
-          response = await callModel('gemini-3.1-flash-lite');
+          response = await callModel(FALLBACK_GEMINI_MODEL);
         }
       }
 
@@ -469,6 +499,7 @@ export function createApiApp(): express.Express {
       const langkahBerikutnya = sanitizeText(parsed.langkahBerikutnya, 500);
 
       if (!ringkasan) {
+        await refundQuota(quota.periodYm);
         return res.status(502).json({ error: 'Model tidak mengembalikan ringkasan yang valid.' });
       }
 
@@ -480,6 +511,7 @@ export function createApiApp(): express.Express {
         quota,
       });
     } catch (err: unknown) {
+      await refundQuota(quota.periodYm);
       const statusCode = (err as { status?: number })?.status;
       const message = err instanceof Error ? err.message : 'Gagal menghubungi layanan AI.';
       console.error('Summarize API error:', statusCode, message);
@@ -554,8 +586,8 @@ export function createApiApp(): express.Express {
     }
 
     const userId = String(res.locals.userId);
-    const userEmail = String(res.locals.userEmail || 'pengguna@amanlintas.app');
-    const { rpID } = getWebAuthnContext(req);
+    const userEmail = String(res.locals.userEmail || 'pengguna@amanlintas.app').toLowerCase();
+    const { rpID } = getWebAuthnContext();
 
     const { data: existing } = await supabaseAdmin
       .from('webauthn_credentials')
@@ -584,6 +616,11 @@ export function createApiApp(): express.Express {
     });
 
     const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    // Bersihkan tantangan kedaluwarsa agar tabel tidak menumpuk.
+    await supabaseAdmin
+      .from('webauthn_challenges')
+      .delete()
+      .lt('expires_at', new Date().toISOString());
     const { data: challengeRow, error: chErr } = await supabaseAdmin
       .from('webauthn_challenges')
       .insert({
@@ -635,7 +672,7 @@ export function createApiApp(): express.Express {
       return res.status(400).json({ error: 'Sesi pendaftaran passkey kedaluwarsa. Silakan ulangi.' });
     }
 
-    const { origin, rpID } = getWebAuthnContext(req);
+    const { origin, rpID } = getWebAuthnContext();
 
     try {
       const verification = await verifyRegistrationResponse({
@@ -657,6 +694,7 @@ export function createApiApp(): express.Express {
         {
           id: credential.id,
           user_id: userId,
+          email: String(res.locals.userEmail || '').toLowerCase() || null,
           public_key: publicKeyB64,
           counter: credential.counter,
           transports: credential.transports ?? null,
@@ -684,30 +722,32 @@ export function createApiApp(): express.Express {
 
     const body = (req.body ?? {}) as { email?: unknown };
     const email = sanitizeText(body.email, 200).toLowerCase();
-    const { rpID } = getWebAuthnContext(req);
+    const { rpID } = getWebAuthnContext();
 
     let allowCredentials: { id: string; transports?: AuthenticatorTransport[] }[] | undefined;
     let targetUserId: string | null = null;
 
+    // Respons dibuat seragam (selalu 200 + challenge) agar tidak bisa dipakai
+    // menebak apakah sebuah email terdaftar. Kredensial dicari lewat kolom
+    // email yang terindeks, bukan listUsers (yang hanya memindai 1000 user).
     if (email) {
-      const { data: usersPage } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      const matchedUser = usersPage?.users.find((u) => u.email?.toLowerCase() === email);
-      if (!matchedUser) {
-        return res.status(404).json({ error: 'Belum ada sidik jari/passkey terdaftar untuk email ini.' });
-      }
-      targetUserId = matchedUser.id;
       const { data: creds } = await supabaseAdmin
         .from('webauthn_credentials')
-        .select('id, transports')
-        .eq('user_id', matchedUser.id);
+        .select('id, transports, user_id')
+        .eq('email', email);
 
-      if (!creds || creds.length === 0) {
-        return res.status(404).json({ error: 'Belum ada sidik jari/passkey terdaftar untuk akun ini.' });
+      const rows = (creds ?? []) as Pick<WebAuthnCredentialRow, 'id' | 'transports' | 'user_id'>[];
+      if (rows.length > 0) {
+        targetUserId = rows[0].user_id;
+        allowCredentials = rows.map((c) => ({
+          id: c.id,
+          transports: (c.transports ?? undefined) as AuthenticatorTransport[] | undefined,
+        }));
+      } else {
+        // Email tanpa passkey: kirim kredensial dummy agar authenticator tidak
+        // menampilkan passkey milik akun lain.
+        allowCredentials = [{ id: randomBytes(32).toString('base64url'), transports: ['internal'] }];
       }
-      allowCredentials = (creds as Pick<WebAuthnCredentialRow, 'id' | 'transports'>[]).map((c) => ({
-        id: c.id,
-        transports: (c.transports ?? undefined) as AuthenticatorTransport[] | undefined,
-      }));
     }
 
     const options = await generateAuthenticationOptions({
@@ -717,6 +757,10 @@ export function createApiApp(): express.Express {
     });
 
     const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    await supabaseAdmin
+      .from('webauthn_challenges')
+      .delete()
+      .lt('expires_at', new Date().toISOString());
     const { data: challengeRow, error: chErr } = await supabaseAdmin
       .from('webauthn_challenges')
       .insert({
@@ -778,8 +822,13 @@ export function createApiApp(): express.Express {
     if (challengeRow.user_id && challengeRow.user_id !== cred.user_id) {
       return res.status(401).json({ error: 'Passkey tidak cocok dengan akun yang diminta.' });
     }
+    const challengeEmail =
+      typeof challengeRow.email === 'string' ? challengeRow.email.toLowerCase() : '';
+    if (challengeEmail && cred.email && cred.email.toLowerCase() !== challengeEmail) {
+      return res.status(401).json({ error: 'Passkey tidak cocok dengan akun yang diminta.' });
+    }
 
-    const { origin, rpID } = getWebAuthnContext(req);
+    const { origin, rpID } = getWebAuthnContext();
 
     try {
       const verification = await verifyAuthenticationResponse({

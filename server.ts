@@ -8,7 +8,7 @@ import { createApiApp } from './server/apiApp.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 async function startServer() {
   const app = createApiApp();
@@ -29,6 +29,12 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     const indexPath = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexPath)) {
+      console.error(
+        'Folder dist belum ada. Jalankan `npm run build` terlebih dahulu sebelum `npm start`.'
+      );
+      process.exit(1);
+    }
     const rawAppUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
     const publicBaseUrl = rawAppUrl && rawAppUrl !== 'MY_APP_URL' ? rawAppUrl : '';
     let cachedIndexHtml: string | null = null;

@@ -45,7 +45,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       await loginWithPasskey(email);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Login dengan sidik jari dibatalkan.';
-      if (!msg.toLowerCase().includes('notallowederror') && !msg.toLowerCase().includes('aborted')) {
+      const isCancel =
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' ||
+          err.name === 'AbortError' ||
+          msg.toLowerCase().includes('notallowederror') ||
+          msg.toLowerCase().includes('aborted'));
+      if (!isCancel) {
         setErrorMsg(msg);
       }
     } finally {

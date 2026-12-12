@@ -4,6 +4,7 @@
 create table if not exists public.webauthn_credentials (
   id text primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
+  email text null,
   public_key text not null,
   counter bigint not null default 0,
   transports text[] null,
@@ -14,6 +15,10 @@ create table if not exists public.webauthn_credentials (
 
 create index if not exists webauthn_credentials_user_idx
   on public.webauthn_credentials (user_id);
+
+-- Lookup email untuk login passkey tanpa memindai seluruh auth.users.
+create index if not exists webauthn_credentials_email_idx
+  on public.webauthn_credentials (email);
 
 alter table public.webauthn_credentials enable row level security;
 
